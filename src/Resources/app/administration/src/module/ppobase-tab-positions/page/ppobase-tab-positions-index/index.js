@@ -16,10 +16,26 @@ Component.register('ppobase-tab-positions-index', {
             isLoading: false,
             isSaving: false,
             tabs: [],
+            positionSort: 'ASC',
         };
     },
 
     computed: {
+        sortedTabs() {
+            // Sort visually by configured/effective position, without rewriting saved values.
+            return [...this.tabs].sort((a, b) => {
+                const av = Number(a.effectivePosition ?? a.defaultPosition ?? 0);
+                const bv = Number(b.effectivePosition ?? b.defaultPosition ?? 0);
+                return (this.positionSort === 'ASC' ? av - bv : bv - av) ||
+                    String(a.label).localeCompare(String(b.label));
+            });
+        },
+        positionSortOptions() {
+            return [
+                { value: 'ASC', label: 'Position: low to high' },
+                { value: 'DESC', label: 'Position: high to low' },
+            ];
+        },
         columns() {
             return [
                 { property: 'label', label: this.$tc('ppobase-tab-positions.list.columnName'), primary: true, allowResize: true },

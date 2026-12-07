@@ -2,4 +2,7 @@
     .mt-card {
         max-width: none !important;
     }
+    .mt-card__content {
+        min-height: 300px;
+    }
 }
