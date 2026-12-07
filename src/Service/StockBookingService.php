@@ -16,7 +16,8 @@ class StockBookingService
         private readonly EntityRepository $stockBookingRepository,
         private readonly EntityRepository $productRepository,
         private readonly ActivityLogService $activityLogService,
-        private readonly RequestStack $requestStack
+        RequestStack $requestStack,
+        private readonly ?AdminUserResolver $adminUserResolver = null
     ) {
     }
 
@@ -47,8 +48,7 @@ class StockBookingService
             ],
         ], $context);
 
-        $userId = $this->extractUserId($context);
-        $userName = $this->extractUserName($context);
+        $resolvedUser = $this->adminUserResolver?->resolve($context) ?? ['id' => null, 'name' => 'System'];
 
         $this->stockBookingRepository->create([
             [
@@ -60,8 +60,8 @@ class StockBookingService
                 'reason' => $reason,
                 'notes' => $notes,
                 'referenceType' => 'manual',
-                'userId' => $userId,
-                'userName' => $userName,
+                'userId' => $resolvedUser['id'],
+                'userName' => $resolvedUser['name'],
                 'bookedAt' => (new \DateTimeImmutable())->format(\DateTime::ATOM),
             ],
         ], $context);
@@ -116,29 +116,4 @@ class StockBookingService
         }, array_values($result->getElements()));
     }
 
-    private function extractUserId(Context $context): ?string
-    {
-        $source = $context->getSource();
-        if (method_exists($source, 'getUserId') && $source->getUserId()) {
-            return str_replace('-', '', (string) $source->getUserId());
-        }
-
-        return null;
-    }
-
-    private function extractUserName(Context $context): string
-    {
-        $request = $this->requestStack->getCurrentRequest();
-        $headerName = $request?->headers->get('sw-user-name');
-        if ($headerName) {
-            return $headerName;
-        }
-
-        $source = $context->getSource();
-        if (method_exists($source, 'getUserId') && $source->getUserId()) {
-            return 'Admin';
-        }
-
-        return 'System';
-    }
 }

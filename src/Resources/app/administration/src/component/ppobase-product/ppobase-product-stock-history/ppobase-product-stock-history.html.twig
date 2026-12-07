@@ -29,7 +29,7 @@
             </template>
 
             <template #column-stockAfter="{ item }">
-                <span v-if="item.stockAfter !== null && item.stockAfter !== undefined">{{ item.stockAfter }}</span>
+                <span v-if="item.stockAfter !== null && item.stockAfter !== undefined">{{ item.stockAfter }}<small v-if="item.stockAfterEstimated" title="Calculated from a known stock booking; indicative only"> ~</small></span>
                 <span v-else>-</span>
             </template>
 

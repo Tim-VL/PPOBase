@@ -12,12 +12,13 @@ use Shopware\Core\Checkout\Cart\Order\OrderConversionContext;
 use Shopware\Core\Checkout\Cart\Order\OrderConverter;
 use Shopware\Core\Checkout\Cart\Price\Struct\CalculatedPrice;
 use Shopware\Core\Checkout\Cart\Price\Struct\QuantityPriceDefinition;
-use Shopware\Core\Checkout\Cart\Processor;
+use Shopware\Core\Checkout\Cart\CartRuleLoader;
 use Shopware\Core\Checkout\Cart\Tax\Struct\CalculatedTax;
 use Shopware\Core\Checkout\Cart\Tax\Struct\CalculatedTaxCollection;
 use Shopware\Core\Checkout\Cart\Tax\Struct\TaxRule;
 use Shopware\Core\Checkout\Cart\Tax\Struct\TaxRuleCollection;
 use Shopware\Core\Checkout\CheckoutPermissions;
+use Shopware\Core\Checkout\Customer\CustomerEntity;
 use Shopware\Core\Checkout\Order\OrderEntity;
 use Shopware\Core\Content\Product\Cart\ProductCartProcessor;
 use Shopware\Core\Framework\DataAbstractionLayer\Entity;
@@ -28,6 +29,7 @@ use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\ContainsFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsFilter;
+use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsAnyFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\MultiFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Sorting\FieldSorting;
 use Shopware\Core\Framework\Uuid\Uuid;
@@ -35,12 +37,19 @@ use Shopware\Core\System\SalesChannel\Context\AbstractSalesChannelContextFactory
 use Shopware\Core\System\SalesChannel\Context\SalesChannelContextService;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\Request;
+use Shopware\Core\Checkout\Shipping\SalesChannel\AbstractShippingMethodRoute;
+use Shopware\Core\Checkout\Payment\SalesChannel\AbstractPaymentMethodRoute;
+use Shopware\Core\Content\Product\Cart\ProductGatewayInterface;
+use Shopware\Core\Content\Product\SalesChannel\SalesChannelProductEntity;
+use Shopware\Core\Content\Product\SalesChannel\ProductCloseoutFilter;
+use Shopware\Core\System\SalesChannel\Entity\SalesChannelRepository;
 
 class ManualOrderService
 {
     public function __construct(
         private readonly AbstractSalesChannelContextFactory $salesChannelContextFactory,
-        private readonly Processor $cartProcessor,
+        private readonly CartRuleLoader $cartRuleLoader,
         private readonly OrderConverter $orderConverter,
         private readonly EntityRepository $orderRepository,
         private readonly EntityRepository $customerRepository,
@@ -51,7 +60,11 @@ class ManualOrderService
         private readonly EntityRepository $paymentMethodRepository,
         private readonly ActivityLogService $activityLogService,
         private readonly GroupedProductService $groupedProductService,
-        private readonly EventDispatcherInterface $eventDispatcher
+        private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly SalesChannelRepository $salesChannelProductRepository,
+        private readonly ProductGatewayInterface $productGateway,
+        private readonly AbstractShippingMethodRoute $shippingMethodRoute,
+        private readonly AbstractPaymentMethodRoute $paymentMethodRoute
     ) {
     }
 
@@ -62,114 +75,24 @@ class ManualOrderService
      */
     public function createOrder(array $payload, Context $context): array
     {
-        $salesChannelId = $payload['salesChannelId'];
         $customerId = $payload['customerId'];
+        [$cart, $salesChannelContext, $items] = $this->buildCart($payload, $context);
 
-        // 1. Build SalesChannelContext with customer, shipping & payment methods
-        $options = [
-            SalesChannelContextService::CUSTOMER_ID => $customerId,
-            SalesChannelContextService::SHIPPING_METHOD_ID => $payload['shippingMethodId'],
-            SalesChannelContextService::PAYMENT_METHOD_ID => $payload['paymentMethodId'],
-        ];
-
-        if (!empty($payload['billingAddressId'])) {
-            $options[SalesChannelContextService::BILLING_ADDRESS_ID] = $payload['billingAddressId'];
+        if ($cart->getLineItems()->count() === 0 || $cart->getErrors()->blockOrder()) {
+            throw new \InvalidArgumentException(implode(' ', $this->getBlockingMessages($cart)) ?: 'No purchasable products remain in the order.');
         }
-        if (!empty($payload['shippingAddressId'])) {
-            $options[SalesChannelContextService::SHIPPING_ADDRESS_ID] = $payload['shippingAddressId'];
+        // Never leave free grouped children behind if core validation removed
+        // their paid parent (for example after switching the sales channel).
+        $remainingProducts = [];
+        foreach ($cart->getLineItems() as $lineItem) {
+            if (!$lineItem->getPayloadValue('ppobase_grouped_child')) {
+                $remainingProducts[] = $lineItem->getReferencedId();
+            }
         }
-
-        $token = Uuid::randomHex();
-        $salesChannelContext = $this->salesChannelContextFactory->create($token, $salesChannelId, $options);
-
-        // 2. Create cart with line items
-        $cart = new Cart($token);
-        $lineItems = [];
-        $items = $this->expandGroupedProductItems($payload['items'], $context);
-
         foreach ($items as $item) {
-            $lineItemId = Uuid::randomHex();
-            $lineItem = new LineItem($lineItemId, LineItem::PRODUCT_LINE_ITEM_TYPE, $item['productId'], (int) $item['quantity']);
-            $lineItem->setStackable(true);
-            $lineItem->setRemovable(true);
-
-            if (!empty($item['ppobaseGroupedChild'])) {
-                $lineItem->setPayloadValue('ppobase_grouped_child', true);
-                $lineItem->setPayloadValue('ppobase_manual_order_grouped_child', true);
-                if (!empty($item['ppobaseGroupedParentProductId'])) {
-                    $lineItem->setPayloadValue('ppobase_grouped_parent_product_id', $item['ppobaseGroupedParentProductId']);
-                }
-                if (!empty($item['ppobaseChildBaseQty'])) {
-                    $lineItem->setPayloadValue('ppobase_child_base_qty', (int) $item['ppobaseChildBaseQty']);
-                }
-            } else {
-                $lineItem->setPayloadValue('ppobase_skip_grouped_children', true);
-                if (!empty($item['ppobaseRemovedGroupedChildProductIds']) && \is_array($item['ppobaseRemovedGroupedChildProductIds'])) {
-                    $lineItem->setPayloadValue('ppobase_removed_child_product_ids', $item['ppobaseRemovedGroupedChildProductIds']);
-                }
+            if (empty($item['ppobaseGroupedChild']) && !\in_array($item['productId'], $remainingProducts, true)) {
+                throw new \InvalidArgumentException('An ordered product is no longer available in this sales channel. Remove or replace it before creating the order.');
             }
-
-            // Price override: only override unit price, let the product's own tax rate be resolved by the cart processor
-            if (isset($item['unitPrice']) && $item['unitPrice'] !== null) {
-                // Lookup the product's actual tax rate from the database (with inheritance for variants)
-                $productCriteria = new Criteria([$item['productId']]);
-                $productCriteria->addAssociation('tax');
-                $inheritanceContext = clone $context;
-                $inheritanceContext->setConsiderInheritance(true);
-                $productEntity = $this->productRepository->search($productCriteria, $inheritanceContext)->first();
-                $taxRate = $productEntity && $productEntity->getTax() ? $productEntity->getTax()->getTaxRate() : 0.0;
-
-                $priceDefinition = new QuantityPriceDefinition(
-                    (float) $item['unitPrice'],
-                    new TaxRuleCollection([new TaxRule($taxRate)]),
-                    (int) $item['quantity']
-                );
-                $lineItem->setPriceDefinition($priceDefinition);
-
-                // Mark as custom price so the ProductCartProcessor does NOT overwrite it
-                $lineItem->addExtension(ProductCartProcessor::CUSTOM_PRICE, new ArrayEntity());
-            }
-
-            $lineItems[] = $lineItem;
-        }
-
-        $cart->addLineItems(new LineItemCollection($lineItems));
-
-        // 3. Process/calculate the cart (with permission to keep custom prices)
-        $cartBehavior = new CartBehavior([
-            CheckoutPermissions::ALLOW_PRODUCT_PRICE_OVERWRITES => true,
-        ]);
-        $cart = $this->cartProcessor->process($cart, $salesChannelContext, $cartBehavior);
-
-        // 3b. Override shipping costs if a custom shipping price was provided.
-        // We must do this via a second cart calculation, otherwise the order totals might not include the custom shipping.
-        if (isset($payload['shippingCosts']) && $payload['shippingCosts'] !== null && $payload['shippingCosts'] !== '') {
-            $shippingCostValue = (float) $payload['shippingCosts'];
-            // Use the first line item's tax rate for shipping tax, or default to 0
-            $shippingTaxRate = 0.0;
-            if ($cart->getLineItems()->count() > 0) {
-                $firstItem = $cart->getLineItems()->first();
-                if ($firstItem && $firstItem->getPrice() && $firstItem->getPrice()->getCalculatedTaxes()->count() > 0) {
-                    $shippingTaxRate = $firstItem->getPrice()->getCalculatedTaxes()->first()->getTaxRate();
-                }
-            }
-
-            $shippingTaxAmount = $shippingCostValue - ($shippingCostValue / (1 + $shippingTaxRate / 100));
-            $calculatedTax = new CalculatedTax($shippingTaxAmount, $shippingTaxRate, $shippingCostValue);
-            $shippingPrice = new CalculatedPrice(
-                $shippingCostValue,
-                $shippingCostValue,
-                new CalculatedTaxCollection([$calculatedTax]),
-                new TaxRuleCollection([new TaxRule($shippingTaxRate)])
-            );
-
-            $cart->addExtension(DeliveryProcessor::MANUAL_SHIPPING_COSTS, $shippingPrice);
-
-            $recalcBehavior = new CartBehavior([
-                CheckoutPermissions::ALLOW_PRODUCT_PRICE_OVERWRITES => true,
-                CheckoutPermissions::SKIP_DELIVERY_PRICE_RECALCULATION => true,
-            ]);
-            $cart = $this->cartProcessor->process($cart, $salesChannelContext, $recalcBehavior);
         }
 
         // 4. Convert cart to order data array
@@ -261,29 +184,122 @@ class ManualOrderService
         ];
     }
 
+    /** @return array{Cart, SalesChannelContext, array} */
+    private function buildCart(array $payload, Context $context): array
+    {
+        $salesChannelContext = $this->createOrderContext($payload, $context);
+        $token = $salesChannelContext->getToken();
+
+        // 2. Create cart with line items
+        $cart = new Cart($token);
+        $lineItems = [];
+        $items = $this->expandGroupedProductItems(($payload['items'] ?? []), $salesChannelContext);
+
+        foreach ($items as $item) {
+            $lineItemId = Uuid::randomHex();
+            $lineItem = new LineItem($lineItemId, LineItem::PRODUCT_LINE_ITEM_TYPE, $item['productId'], (int) $item['quantity']);
+            $lineItem->setStackable(true);
+            $lineItem->setRemovable(true);
+
+            if (!empty($item['ppobaseGroupedChild'])) {
+                $lineItem->setPayloadValue('ppobase_grouped_child', true);
+                $lineItem->setPayloadValue('ppobase_manual_order_grouped_child', true);
+                if (!empty($item['ppobaseGroupedParentProductId'])) {
+                    $lineItem->setPayloadValue('ppobase_grouped_parent_product_id', $item['ppobaseGroupedParentProductId']);
+                }
+                if (!empty($item['ppobaseChildBaseQty'])) {
+                    $lineItem->setPayloadValue('ppobase_child_base_qty', (int) $item['ppobaseChildBaseQty']);
+                }
+            } else {
+                $lineItem->setPayloadValue('ppobase_skip_grouped_children', true);
+                if (!empty($item['ppobaseRemovedGroupedChildProductIds']) && \is_array($item['ppobaseRemovedGroupedChildProductIds'])) {
+                    $lineItem->setPayloadValue('ppobase_removed_child_product_ids', $item['ppobaseRemovedGroupedChildProductIds']);
+                }
+            }
+
+            // Price override: only override unit price, let the product's own tax rate be resolved by the cart processor
+            if (isset($item['unitPrice']) && $item['unitPrice'] !== null) {
+                // Resolve tax rules in the customer's delivery-country context.
+                $productEntity = $this->productGateway->get([$item['productId']], $salesChannelContext)->first();
+                $taxRules = $productEntity instanceof SalesChannelProductEntity
+                    ? $productEntity->getCalculatedPrice()->getTaxRules()
+                    : new TaxRuleCollection([new TaxRule(0)]);
+
+                $priceDefinition = new QuantityPriceDefinition(
+                    (float) $item['unitPrice'],
+                    $taxRules,
+                    (int) $item['quantity']
+                );
+                $lineItem->setPriceDefinition($priceDefinition);
+
+                // Mark as custom price so the ProductCartProcessor does NOT overwrite it
+                $lineItem->addExtension(ProductCartProcessor::CUSTOM_PRICE, new ArrayEntity());
+            }
+
+            $lineItems[] = $lineItem;
+        }
+
+        $cart->addLineItems(new LineItemCollection($lineItems));
+
+        // 3. Process/calculate the cart (with permission to keep custom prices)
+        $cartBehavior = new CartBehavior([
+            CheckoutPermissions::ALLOW_PRODUCT_PRICE_OVERWRITES => true,
+            CheckoutPermissions::SKIP_CART_PERSISTENCE => true,
+        ]);
+        $cart = $this->cartRuleLoader->loadByCart($salesChannelContext, $cart, $cartBehavior, true)->getCart();
+
+        // 3b. Override shipping costs if a custom shipping price was provided.
+        // We must do this via a second cart calculation, otherwise the order totals might not include the custom shipping.
+        if (isset($payload['shippingCosts']) && $payload['shippingCosts'] !== null && $payload['shippingCosts'] !== '') {
+            $shippingCostValue = (float) $payload['shippingCosts'];
+            // Use the first line item's tax rate for shipping tax, or default to 0
+            $shippingTaxRate = 0.0;
+            if ($cart->getLineItems()->count() > 0) {
+                $firstItem = $cart->getLineItems()->first();
+                if ($firstItem && $firstItem->getPrice() && $firstItem->getPrice()->getCalculatedTaxes()->count() > 0) {
+                    $shippingTaxRate = $firstItem->getPrice()->getCalculatedTaxes()->first()->getTaxRate();
+                }
+            }
+
+            $shippingTaxAmount = $shippingCostValue - ($shippingCostValue / (1 + $shippingTaxRate / 100));
+            $calculatedTax = new CalculatedTax($shippingTaxAmount, $shippingTaxRate, $shippingCostValue);
+            $shippingPrice = new CalculatedPrice(
+                $shippingCostValue,
+                $shippingCostValue,
+                new CalculatedTaxCollection([$calculatedTax]),
+                new TaxRuleCollection([new TaxRule($shippingTaxRate)]),
+                1 // Shipping price represents one shipping charge.
+            );
+
+            $cart->addExtension(DeliveryProcessor::MANUAL_SHIPPING_COSTS, $shippingPrice);
+
+            $recalcBehavior = new CartBehavior([
+                CheckoutPermissions::ALLOW_PRODUCT_PRICE_OVERWRITES => true,
+                CheckoutPermissions::SKIP_CART_PERSISTENCE => true,
+                CheckoutPermissions::SKIP_DELIVERY_PRICE_RECALCULATION => true,
+            ]);
+            $cart = $this->cartRuleLoader->loadByCart($salesChannelContext, $cart, $recalcBehavior)->getCart();
+        }
+
+        return [$cart, $salesChannelContext, $items];
+    }
+
     /**
      * @param array<int, array<string, mixed>> $items
      *
      * @return array<int, array<string, mixed>>
      */
-    private function expandGroupedProductItems(array $items, Context $context): array
+    private function expandGroupedProductItems(array $items, SalesChannelContext $context): array
     {
         $expanded = [];
-        $submittedGroupedChildren = [];
 
         foreach ($items as $item) {
-            if (!empty($item['ppobaseGroupedChild']) && !empty($item['productId'])) {
-                $parentProductId = (string) ($item['ppobaseGroupedParentProductId'] ?? '');
-                $submittedGroupedChildren[$parentProductId . '-' . $item['productId']] = true;
-            }
-        }
-
-        foreach ($items as $item) {
-            $expanded[] = $item;
-
+            // Rebuild grouped children from current assignments and availability.
+            // Submitted preview rows may be stale, duplicated or no longer assigned.
             if (empty($item['productId']) || !empty($item['ppobaseGroupedChild'])) {
                 continue;
             }
+            $expanded[] = $item;
 
             $parentProductId = (string) $item['productId'];
             $parentQuantity = max(1, (int) ($item['quantity'] ?? 1));
@@ -292,15 +308,11 @@ class ManualOrderService
                 $removedChildIds = [];
             }
 
-            foreach ($this->groupedProductService->getChildrenForProduct($parentProductId, $context) as $child) {
+            foreach ($this->groupedProductService->getAvailableChildrenForProduct($parentProductId, $context) as $child) {
                 $childProductId = (string) ($child['childProductId'] ?? '');
                 if ($childProductId === '' || \in_array($childProductId, $removedChildIds, true)) {
                     continue;
                 }
-                if (isset($submittedGroupedChildren[$parentProductId . '-' . $childProductId])) {
-                    continue;
-                }
-
                 $baseQuantity = max(1, (int) ($child['quantity'] ?? 1));
                 $expanded[] = [
                     'productId' => $childProductId,
@@ -314,6 +326,151 @@ class ManualOrderService
         }
 
         return $expanded;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function getAvailableGroupedProducts(string $productId, string $salesChannelId, array $options, Context $context): array
+    {
+        if (!Uuid::isValid($productId) || !Uuid::isValid($salesChannelId)) {
+            throw new \InvalidArgumentException('A valid product and sales channel are required.');
+        }
+
+        [, $salesChannelContext] = $this->buildCart(array_replace($options, ['salesChannelId' => $salesChannelId]), $context);
+
+        return $this->groupedProductService->getAvailableChildrenForProduct($productId, $salesChannelContext);
+    }
+
+    private function createOrderContext(array $payload, Context $context): SalesChannelContext
+    {
+        $salesChannelId = $payload['salesChannelId'] ?? '';
+        if (!Uuid::isValid($salesChannelId)) {
+            throw new \InvalidArgumentException('Please select a sales channel.');
+        }
+        $channel = $this->salesChannelRepository->search(new Criteria([$salesChannelId]), $context)->first();
+        if (!$channel || !$channel->getActive()) {
+            throw new \InvalidArgumentException('The selected sales channel is inactive or no longer exists.');
+        }
+        if (!empty($payload['customerId'])) {
+            $this->validateCustomerContext($payload['customerId'], $salesChannelId, $payload, $context);
+        }
+        $options = [];
+        foreach ([
+            'customerId' => SalesChannelContextService::CUSTOMER_ID,
+            'billingAddressId' => SalesChannelContextService::BILLING_ADDRESS_ID,
+            'shippingAddressId' => SalesChannelContextService::SHIPPING_ADDRESS_ID,
+            'shippingMethodId' => SalesChannelContextService::SHIPPING_METHOD_ID,
+            'paymentMethodId' => SalesChannelContextService::PAYMENT_METHOD_ID,
+        ] as $key => $option) {
+            if (!empty($payload[$key])) $options[$option] = $payload[$key];
+        }
+        $salesChannelContext = $this->salesChannelContextFactory->create(Uuid::randomHex(), $salesChannelId, $options);
+        if (!empty($payload['customerId']) && $salesChannelContext->getCustomer()?->getId() !== $payload['customerId']) {
+            throw new \InvalidArgumentException('The customer is not available in the selected sales channel. Please select the customer’s sales channel.');
+        }
+
+        return $salesChannelContext;
+    }
+
+    /**
+     * A disposable cart provides the same rules for the form and order submission.
+     * No order is written and SKIP_CART_PERSISTENCE prevents abandoned preview carts.
+     */
+    public function getOrderPreview(array $payload, Context $context): array
+    {
+        [$cart, $salesChannelContext] = $this->buildCart($payload, $context);
+        $request = new Request(['onlyAvailable' => true]);
+        $shippingMethods = $this->shippingMethodRoute->load($request, $salesChannelContext, new Criteria())->getShippingMethods();
+        $paymentMethods = $this->paymentMethodRoute->load($request, $salesChannelContext, new Criteria())->getPaymentMethods();
+        $mapMethod = static fn ($method): array => ['id' => $method->getId(), 'name' => $method->getTranslation('name') ?? $method->getName()];
+        $ids = array_values(array_unique(array_column($payload['items'] ?? [], 'productId')));
+        $products = [];
+        if ($ids !== []) {
+            foreach ($this->productGateway->get($ids, $salesChannelContext) as $product) {
+                if (!$this->isPurchasable($product)) continue;
+                $products[$product->getId()] = $this->formatSalesChannelProduct($product);
+            }
+        }
+
+        return [
+            'shippingMethods' => array_values(array_map($mapMethod, $shippingMethods->getElements())),
+            'paymentMethods' => array_values(array_map($mapMethod, $paymentMethods->getElements())),
+            'defaultShippingMethodId' => $salesChannelContext->getSalesChannel()->getShippingMethodId(),
+            'defaultPaymentMethodId' => $salesChannelContext->getSalesChannel()->getPaymentMethodId(),
+            'products' => $products,
+            'errors' => $this->getBlockingMessages($cart),
+            'currencyId' => $salesChannelContext->getCurrencyId(),
+            'currency' => $salesChannelContext->getCurrency()->getIsoCode(),
+        ];
+    }
+
+    private function getBlockingMessages(Cart $cart): array
+    {
+        $messages = [];
+        foreach ($cart->getErrors() as $error) {
+            if ($error->blockOrder()) {
+                $messages[] = $error->getTranslatedMessage() ?: $error->getMessage();
+            }
+        }
+
+        return array_values(array_unique($messages));
+    }
+
+    private function isPurchasable($product): bool
+    {
+        return $product instanceof SalesChannelProductEntity
+            && $product->getChildCount() <= 0
+            && $product->getCalculatedMaxPurchase() >= ($product->getMinPurchase() ?? 1);
+    }
+
+    private function formatSalesChannelProduct(SalesChannelProductEntity $product): array
+    {
+        $name = $product->getTranslation('name') ?? $product->getName() ?? '';
+        $options = [];
+        foreach ($product->getOptions() ?? [] as $option) {
+            $options[] = $option->getTranslation('name') ?? $option->getName();
+        }
+        $price = $product->getCalculatedPrice();
+
+        return [
+            'id' => $product->getId(),
+            'name' => $name . ($options ? ' (' . implode(', ', $options) . ')' : ''),
+            'productNumber' => $product->getProductNumber(),
+            'price' => $price->getUnitPrice(),
+            'stock' => $product->getStock(),
+            'taxRate' => $price->getTaxRules()->first()?->getTaxRate() ?? 0,
+            'minPurchase' => $product->getMinPurchase() ?? 1,
+            'maxPurchase' => $product->getCalculatedMaxPurchase(),
+            'purchaseSteps' => $product->getPurchaseSteps() ?? 1,
+            'ean' => $product->getEan(),
+            'isVariant' => $product->getParentId() !== null,
+        ];
+    }
+
+    private function validateCustomerContext(string $customerId, string $salesChannelId, array $options, Context $context): void
+    {
+        $customer = $this->customerRepository->search(new Criteria([$customerId]), $context)->first();
+        if (!$customer instanceof CustomerEntity || !$customer->getActive()) {
+            throw new \InvalidArgumentException('Please select an active customer.');
+        }
+        if ($customer->getBoundSalesChannelId() !== null && $customer->getBoundSalesChannelId() !== $salesChannelId) {
+            throw new \InvalidArgumentException('This customer is bound to another sales channel. Select the customer’s assigned sales channel before creating the order.');
+        }
+
+        // Shopware can fall back silently when an address is missing. Validate both
+        // explicit selections and defaults so the order uses this customer's addresses.
+        foreach ([
+            $options['billingAddressId'] ?? $customer->getDefaultBillingAddressId(),
+            $options['shippingAddressId'] ?? $customer->getDefaultShippingAddressId(),
+        ] as $addressId) {
+            if (!$addressId || !Uuid::isValid($addressId)) {
+                throw new \InvalidArgumentException('The customer needs valid billing and shipping addresses.');
+            }
+            $criteria = new Criteria([$addressId]);
+            $criteria->addFilter(new EqualsFilter('customerId', $customerId));
+            if ($this->customerAddressRepository->search($criteria, $context)->count() === 0) {
+                throw new \InvalidArgumentException('The selected billing or shipping address does not belong to this customer. Please select the address again.');
+            }
+        }
     }
 
     /**
@@ -416,6 +573,8 @@ class ManualOrderService
             new ContainsFilter('company', $term),
         ]));
         $criteria->addAssociation('defaultBillingAddress');
+        $criteria->addAssociation('boundSalesChannel');
+        $criteria->addFilter(new EqualsFilter('active', true));
         $criteria->addSorting(new FieldSorting('lastName', FieldSorting::ASCENDING));
         $criteria->setLimit(20);
 
@@ -432,79 +591,37 @@ class ManualOrderService
                 'email' => $customer->getEmail(),
                 'company' => $customer->getCompany(),
                 'city' => $address ? $address->getCity() : null,
+                'boundSalesChannelId' => $customer->getBoundSalesChannelId(),
+                'salesChannelId' => $customer->getSalesChannelId(),
+                'boundSalesChannelName' => $customer->getBoundSalesChannel()?->getTranslation('name') ?? $customer->getBoundSalesChannel()?->getName(),
+                'defaultShippingAddressId' => $customer->getDefaultShippingAddressId(),
             ];
         }
 
         return $customers;
     }
 
-    /**
-     * Search products available in the given sales channel.
-     * Includes both parent products and variant products (children).
-     * Variant products inherit visibility, name, price, tax, and active flag from their parent.
-     */
-    public function searchProducts(string $term, string $salesChannelId, Context $context): array
+    /** Search purchasable products using the selected order context and cart rules. */
+    public function searchProducts(string $term, string $salesChannelId, Context $context, array $options = []): array
     {
-        // Enable inheritance so child/variant products inherit parent's visibility, name, price, tax, etc.
-        $context->setConsiderInheritance(true);
-
+        [, $salesChannelContext] = $this->buildCart(array_replace($options, ['salesChannelId' => $salesChannelId]), $context);
         $criteria = new Criteria();
         $criteria->addFilter(new MultiFilter(MultiFilter::CONNECTION_OR, [
             new ContainsFilter('name', $term),
             new ContainsFilter('productNumber', $term),
             new ContainsFilter('ean', $term),
         ]));
-        $criteria->addFilter(new EqualsFilter('active', true));
-        $criteria->addAssociation('tax');
+        $criteria->addFilter(new MultiFilter(MultiFilter::CONNECTION_OR, [
+            new EqualsFilter('childCount', 0), new EqualsFilter('childCount', null),
+        ]));
+        $criteria->addFilter(new ProductCloseoutFilter());
         $criteria->addAssociation('options.group');
         $criteria->addSorting(new FieldSorting('name', FieldSorting::ASCENDING));
         $criteria->setLimit(25);
-
-        // Filter by sales channel visibility (inherited from parent for variants)
-        $criteria->addFilter(new EqualsFilter('visibilities.salesChannelId', $salesChannelId));
-
-        $result = $this->productRepository->search($criteria, $context);
-
         $products = [];
-        foreach ($result->getEntities() as $product) {
-            $price = $product->getCurrencyPrice(Defaults::CURRENCY);
-            $grossPrice = $price ? $price->getGross() : 0;
-            $netPrice = $price ? $price->getNet() : 0;
-
-            // Build display name: include variant options if this is a child product
-            $baseName = $product->getTranslation('name') ?? $product->getName() ?? '';
-            $displayName = $baseName;
-
-            $options = $product->getOptions();
-            if ($options && $options->count() > 0) {
-                $optionLabels = [];
-                foreach ($options as $option) {
-                    $groupName = $option->getGroup() ? ($option->getGroup()->getTranslation('name') ?? $option->getGroup()->getName()) : '';
-                    $optionName = $option->getTranslation('name') ?? $option->getName();
-                    if ($groupName) {
-                        $optionLabels[] = $groupName . ': ' . $optionName;
-                    } else {
-                        $optionLabels[] = $optionName;
-                    }
-                }
-                $displayName = $baseName . ' (' . implode(', ', $optionLabels) . ')';
-            }
-
-            $products[] = [
-                'id' => $product->getId(),
-                'name' => $displayName,
-                'productNumber' => $product->getProductNumber(),
-                'price' => $grossPrice,
-                'netPrice' => $netPrice,
-                'stock' => $product->getStock(),
-                'taxRate' => $product->getTax() ? $product->getTax()->getTaxRate() : 0,
-                'ean' => $product->getEan(),
-                'isVariant' => $product->getParentId() !== null,
-            ];
+        foreach ($this->salesChannelProductRepository->search($criteria, $salesChannelContext)->getEntities() as $product) {
+            if ($this->isPurchasable($product)) $products[] = $this->formatSalesChannelProduct($product);
         }
-
-        // Restore context
-        $context->setConsiderInheritance(false);
 
         return $products;
     }
@@ -516,6 +633,7 @@ class ManualOrderService
     {
         $criteria = new Criteria();
         $criteria->addFilter(new EqualsFilter('active', true));
+        $criteria->addFilter(new EqualsAnyFilter('typeId', [Defaults::SALES_CHANNEL_TYPE_STOREFRONT, Defaults::SALES_CHANNEL_TYPE_API]));
         $criteria->addSorting(new FieldSorting('name', FieldSorting::ASCENDING));
 
         $result = $this->salesChannelRepository->search($criteria, $context);
@@ -537,45 +655,12 @@ class ManualOrderService
      */
     public function getShippingMethods(string $salesChannelId, Context $context): array
     {
-        $criteria = new Criteria();
-        $criteria->addFilter(new EqualsFilter('active', true));
-        $criteria->addFilter(new EqualsFilter('salesChannels.id', $salesChannelId));
-        $criteria->addSorting(new FieldSorting('name', FieldSorting::ASCENDING));
-
-        $result = $this->shippingMethodRepository->search($criteria, $context);
-
-        $methods = [];
-        foreach ($result->getEntities() as $method) {
-            $methods[] = [
-                'id' => $method->getId(),
-                'name' => $method->getTranslation('name') ?? $method->getName(),
-            ];
-        }
-
-        return $methods;
+        return $this->getOrderPreview(['salesChannelId' => $salesChannelId], $context)['shippingMethods'];
     }
 
-    /**
-     * Return payment methods available for the given sales channel.
-     */
     public function getPaymentMethods(string $salesChannelId, Context $context): array
     {
-        $criteria = new Criteria();
-        $criteria->addFilter(new EqualsFilter('active', true));
-        $criteria->addFilter(new EqualsFilter('salesChannels.id', $salesChannelId));
-        $criteria->addSorting(new FieldSorting('name', FieldSorting::ASCENDING));
-
-        $result = $this->paymentMethodRepository->search($criteria, $context);
-
-        $methods = [];
-        foreach ($result->getEntities() as $method) {
-            $methods[] = [
-                'id' => $method->getId(),
-                'name' => $method->getTranslation('name') ?? $method->getName(),
-            ];
-        }
-
-        return $methods;
+        return $this->getOrderPreview(['salesChannelId' => $salesChannelId], $context)['paymentMethods'];
     }
 
     /**
@@ -637,7 +722,7 @@ class ManualOrderService
         }
 
         if (array_key_exists('notes', $data)) {
-            $updateData['customerComment'] = $data['notes'] ?? '';
+            $updateData['internalComment'] = $data['notes'] ?? '';
         }
 
         $this->orderRepository->update([$updateData], $context);
@@ -657,6 +742,7 @@ class ManualOrderService
         $criteria->addAssociation('transactions');
         $criteria->addAssociation('transactions.paymentMethod');
         $criteria->addAssociation('currency');
+        $criteria->addAssociation('salesChannel');
 
         $order = $this->orderRepository->search($criteria, $context)->first();
 
@@ -812,6 +898,8 @@ class ManualOrderService
             'orderId' => $order->getId(),
             'orderNumber' => $order->getOrderNumber(),
             'orderDate' => $order->getOrderDateTime()->format('c'),
+            'salesChannelId' => $order->getSalesChannelId(),
+            'salesChannelName' => $order->getSalesChannel()?->getTranslation('name') ?? $order->getSalesChannel()?->getName(),
             'customerName' => $customer ? ($customer->getFirstName() . ' ' . $customer->getLastName()) : 'N/A',
             'customerEmail' => $customer ? $customer->getEmail() : '',
             'customerNumber' => $customer ? $customer->getCustomerNumber() : '',

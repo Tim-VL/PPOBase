@@ -16,6 +16,9 @@ Component.extend('ppobase-purchase-order-create', 'ppobase-purchase-order-detail
             suppliers: [],
             selectedSupplierId: null,
             selectedSalesChannelId: null,
+            existingSupplierOrders: [],
+            existingSupplierOrderCount: 0,
+            supplierSelectionVersion: 0,
             defaultCurrencyIso: 'EUR'
         };
     },
@@ -34,6 +37,10 @@ Component.extend('ppobase-purchase-order-create', 'ppobase-purchase-order-detail
         },
 
         pageTitle() {
+            if (this.purchaseOrder) {
+                const supplierName = this.purchaseOrder.supplier?.companyTradeName;
+                return this.purchaseOrder.poNumber + (supplierName ? ' — ' + supplierName : '');
+            }
             return this.$tc('ppobase-purchase-order.create.title');
         },
 
@@ -109,11 +116,26 @@ Component.extend('ppobase-purchase-order-create', 'ppobase-purchase-order-detail
         },
 
         async onSupplierSelected(supplierId) {
-            if (!supplierId) return;
-
+            const selectionVersion = ++this.supplierSelectionVersion;
             this.selectedSupplierId = supplierId;
-            const supplier = this.suppliers.find(s => s.id === supplierId);
-            const poNumber = await this.generatePoNumber();
+            this.existingSupplierOrders = [];
+            this.existingSupplierOrderCount = 0;
+            this.purchaseOrder = null;
+            if (!supplierId) return;
+            this.loadExistingSupplierOrders(supplierId, selectionVersion);
+            let supplier;
+            let poNumber;
+            try {
+                [supplier, poNumber] = await Promise.all([
+                    this.supplierRepository.get(supplierId, Shopware.Context.api),
+                    this.generatePoNumber()
+                ]);
+            } catch (error) {
+                if (selectionVersion !== this.supplierSelectionVersion) return;
+                this.createNotificationError({ message: error.message });
+                return;
+            }
+            if (selectionVersion !== this.supplierSelectionVersion) return;
 
             this.purchaseOrder = this.purchaseOrderRepository.create(Shopware.Context.api);
             this.purchaseOrder.poNumber = poNumber;
@@ -132,6 +154,22 @@ Component.extend('ppobase-purchase-order-create', 'ppobase-purchase-order-detail
             this.purchaseOrder.createdBy = 'admin';
             this.purchaseOrder.items = [];
             this.hasChanges = true;
+        },
+
+        async loadExistingSupplierOrders(supplierId, selectionVersion) {
+            const criteria = new Criteria(1, 5);
+            criteria.addFilter(Criteria.equals('supplierId', supplierId));
+            criteria.addSorting(Criteria.sort('createdAt', 'DESC'));
+            criteria.setTotalCountMode(1);
+            try {
+                const orders = await this.purchaseOrderRepository.search(criteria, Shopware.Context.api);
+                if (selectionVersion !== this.supplierSelectionVersion) return;
+                this.existingSupplierOrders = orders;
+                this.existingSupplierOrderCount = orders.total;
+            } catch (error) {
+                if (selectionVersion !== this.supplierSelectionVersion) return;
+                this.createNotificationWarning({ message: this.$tc('ppobase-purchase-order.create.existingOrdersCheckFailed') });
+            }
         },
 
         async generatePoNumber() {

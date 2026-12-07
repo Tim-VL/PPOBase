@@ -306,7 +306,11 @@
             "columnReceiptDate": "Receipt Date",
             "columnInvoiceRef": "Invoice Reference",
             "columnCreatedAt": "Created At",
-            "emptyGoodsReceipts": "No goods receipts for this purchase order"
+            "emptyGoodsReceipts": "No goods receipts for this purchase order",
+            "filterColumns": "Filter item columns",
+            "filterContains": "Contains…",
+            "clearFilters": "Clear filters",
+            "noMatchingItems": "No items match these filters. The order totals still include all items."
         },
         "emailCompose": {
             "title": "Send Purchase Order by Email",
@@ -355,7 +359,9 @@
             "unsavedChangesMessage": "You have unsaved changes. Do you want to save before leaving?",
             "buttonSaveAndLeave": "Save & Leave",
             "buttonDiscardAndLeave": "Discard & Leave",
-            "buttonStay": "Stay"
+            "buttonStay": "Stay",
+            "existingOrdersWarning": "There are already {count} purchase orders for this supplier. The most recent are listed below. You can still create another order.",
+            "existingOrdersCheckFailed": "Existing purchase orders could not be checked for this supplier."
         }
     },
     "ppobase-activity-log": {
@@ -598,7 +604,9 @@
             "supplierAddedMessage": "Supplier linked to product.",
             "supplierRemovedMessage": "Supplier removed from product.",
             "addedToPoMessage": "Product added to Purchase Order.",
-            "errorTitle": "Error"
+            "errorTitle": "Error",
+            "draftPosLoadError": "Existing draft purchase orders could not be loaded. Please retry before adding the product.",
+            "retryDraftPos": "Retry"
         },
         "packaging": {
             "cardCarton": "Carton / Packaging",
@@ -760,17 +768,14 @@
             "title": "New Manual Order",
             "buttonCreate": "Create Order",
             "buttonCancel": "Cancel",
-
             "cardSalesChannel": "Sales Channel",
             "labelSalesChannel": "Select Sales Channel",
             "salesChannelRequired": "Please select a sales channel first",
-
             "cardCustomer": "Customer",
             "labelSearchCustomer": "Search customer by name, email or number...",
             "buttonNewCustomer": "Create New Customer",
             "selectedCustomerLabel": "Selected Customer",
             "buttonChangeCustomer": "Change",
-
             "cardNewCustomer": "New Customer",
             "labelSalutation": "Salutation",
             "labelFirstName": "First Name",
@@ -785,7 +790,6 @@
             "labelCountry": "Country",
             "buttonSaveCustomer": "Save Customer",
             "customerCreatedMessage": "Customer created successfully",
-
             "cardShipping": "Shipping",
             "cardShippingAddress": "Shipping Address",
             "labelShippingMethod": "Shipping Method",
@@ -797,10 +801,8 @@
             "buttonSaveAddress": "Save Address",
             "buttonCancelAddress": "Cancel",
             "addressCreatedMessage": "Address saved successfully",
-
             "cardPayment": "Payment",
             "labelPaymentMethod": "Payment Method",
-
             "cardItems": "Order Items",
             "labelSearchProduct": "Search product by name or SKU...",
             "buttonAddManualItem": "Add Manual Item",
@@ -816,21 +818,18 @@
             "labelSubtotal": "Subtotal",
             "labelTaxAmount": "Tax",
             "labelGrandTotal": "Grand Total",
-
             "cardOptions": "Options & Notes",
             "labelOrderReference": "Order Reference",
             "labelNotes": "Notes",
             "placeholderNotes": "Internal notes about this order...",
             "labelSendConfirmation": "Send order confirmation email to customer",
             "labelOpenAfterCreate": "Open order after creation",
-
             "validationError": "Validation Error",
             "salesChannelRequiredMsg": "Please select a sales channel",
             "customerRequiredMsg": "Please select or create a customer",
             "itemsRequiredMsg": "Please add at least one item",
             "shippingRequiredMsg": "Please select a shipping method",
             "paymentRequiredMsg": "Please select a payment method",
-
             "successTitle": "Order Created",
             "successMessage": "Manual order has been created successfully. Order number:",
             "buttonViewOrder": "View Order",
@@ -839,7 +838,13 @@
             "buttonExportExcel": "Export to Excel",
             "buttonCreateAnother": "Create Another Order",
             "errorTitle": "Error",
-            "errorMessage": "Failed to create order."
+            "errorMessage": "Failed to create order.",
+            "customerChannelRequired": "This customer is bound to the sales channel shown below. Change the customer to select another channel.",
+            "customerChannelUnavailable": "The customer’s assigned sales channel is unavailable. Select another customer or activate that sales channel.",
+            "customerChannelSelected": "The sales channel was changed to the customer’s assigned channel. Select shipping and payment methods for this channel.",
+            "groupedLoadFailed": "Grouped products could not be checked. Reload them before creating the order.",
+            "retryGroupedProducts": "Reload grouped products",
+            "productUnavailable": "Unavailable in this sales channel. Remove or replace this product."
         },
         "detail": {
             "title": "Manual Order",
@@ -850,12 +855,10 @@
             "buttonExportExcel": "Export to Excel",
             "buttonViewOrder": "View Shopware Order",
             "buttonViewCustomer": "View Customer",
-
             "cardOrderInfo": "Order Information",
             "cardAddresses": "Addresses",
             "cardItems": "Order Items",
             "cardEdit": "Edit Order",
-
             "labelOrderNumber": "Order Number",
             "labelOrderDate": "Order Date",
             "labelCustomer": "Customer",
@@ -864,25 +867,22 @@
             "labelShippingDate": "Shipping Date",
             "labelBillingAddress": "Billing Address",
             "labelShippingAddress": "Shipping Address",
-
             "columnProduct": "Product",
             "columnSku": "SKU",
             "columnQty": "Qty",
             "columnUnitPrice": "Unit Price",
             "columnTaxRate": "Tax %",
             "columnLineTotal": "Total",
-
             "labelSubtotal": "Subtotal",
             "labelTaxAmount": "Tax",
             "labelGrandTotal": "Grand Total",
-
             "labelOrderReference": "Order Reference",
             "labelNotes": "Notes",
-
             "saveSuccessTitle": "Saved",
             "saveSuccessMessage": "Order updated successfully.",
             "errorTitle": "Error",
-            "notFound": "Order not found."
+            "notFound": "Order not found.",
+            "buttonEditOrder": "Edit order"
         }
     },
     "ppobase-tab-positions": {

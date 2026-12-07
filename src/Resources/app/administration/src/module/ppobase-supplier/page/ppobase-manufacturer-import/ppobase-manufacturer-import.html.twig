@@ -1,0 +1,76 @@
+{% block ppobase_manufacturer_import %}
+<sw-page class="ppobase-manufacturer-import">
+    <template #smart-bar-header>
+        <h2>Import Manufacturers</h2>
+    </template>
+    <template #smart-bar-actions>
+        <sw-button :routerLink="{ name: 'ppobase.supplier.list' }">Back to Suppliers</sw-button>
+        <sw-button variant="primary" :disabled="importing || !selectedCount || unconfiguredCount > 0"
+            :isLoading="importing" @click="importSelected">
+            Import selected ({{ selectedCount }})
+        </sw-button>
+    </template>
+    <template #content>
+        <div style="padding: 20px; width: 100%; box-sizing: border-box;">
+            <sw-card title="Shopware Manufacturers" :isLoading="isLoading">
+                <p>Select several Manufacturers. For each one, link an existing PPOBase Supplier or create a new Supplier. Existing Supplier details and product links are preserved.</p>
+                <div style="display: flex; gap: 12px; align-items: flex-end; margin-bottom: 16px;">
+                    <sw-text-field v-model:value="searchTerm" label="Search Manufacturers" placeholder="Name" @keyup.enter="onSearch" />
+                    <sw-button @click="onSearch">Search</sw-button>
+                </div>
+                <div style="max-height: 420px; overflow-y: auto;">
+                    <table style="width: 100%; border-collapse: collapse;">
+                        <thead><tr style="text-align: left;"><th style="padding: 10px;">Select</th><th>Manufacturer</th><th>Status</th></tr></thead>
+                        <tbody>
+                            <tr v-for="manufacturer in manufacturers" :key="manufacturer.id" style="border-top: 1px solid #d5d9de;">
+                                <td style="padding: 10px; width: 80px;">
+                                    <input type="checkbox" :checked="isSelected(manufacturer)" :disabled="importing || isLinked(manufacturer)"
+                                        :aria-label="'Select ' + (manufacturer.translated?.name || manufacturer.name)" @change="toggleSelection(manufacturer)" />
+                                </td>
+                                <td>{{ manufacturer.translated?.name || manufacturer.name }}</td>
+                                <td>{{ isLinked(manufacturer) ? 'Already linked' : 'Available' }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <p v-if="!isLoading && !manufacturers.length">No Manufacturers found.</p>
+                </div>
+                <div style="display: flex; align-items: center; gap: 12px; padding-top: 12px;">
+                    <sw-button size="small" :disabled="page <= 1 || isLoading" @click="previousPage">Previous</sw-button>
+                    <span>Page {{ page }} of {{ Math.max(1, Math.ceil(total / limit)) }}</span>
+                    <sw-button size="small" :disabled="page * limit >= total || isLoading" @click="nextPage">Next</sw-button>
+                </div>
+            </sw-card>
+
+            <sw-card v-if="selectedCount" title="Selected Manufacturers" style="margin-top: 16px;">
+                <div style="display: flex; align-items: flex-end; gap: 12px; margin-bottom: 16px;">
+                    <sw-entity-single-select style="min-width: 320px;" entity="ppobase_supplier"
+                        label="Assign all selected to Supplier" labelProperty="companyTradeName"
+                        :value="bulkSupplierId" @update:value="value => bulkSupplierId = value" />
+                    <sw-button :disabled="importing || !bulkSupplierId" @click="assignBulkSupplier">Apply to all</sw-button>
+                </div>
+                <div v-for="row in selectedRows" :key="row.id" style="padding: 14px 0; border-bottom: 1px solid #d5d9de;">
+                    <strong>{{ row.name }}</strong>
+                    <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px;">
+                        <sw-single-select style="min-width: 230px;" label="Import method"
+                            :value="row.mode" :options="[{value:'existing',label:'Link to existing Supplier'},{value:'new',label:'Create new Supplier'}]"
+                            @update:value="value => updateRow(row.id, { mode: value, supplierId: null })" />
+                        <sw-entity-single-select v-if="row.mode === 'existing'" style="min-width: 300px;"
+                            entity="ppobase_supplier" label="Existing PPOBase Supplier" labelProperty="companyTradeName"
+                            :value="row.supplierId" @update:value="value => updateRow(row.id, { supplierId: value })" />
+                        <sw-button size="small" :disabled="importing" @click="toggleSelection({ id: row.id })">Remove</sw-button>
+                    </div>
+                </div>
+                <p v-if="unconfiguredCount" style="color: #c62828;">Select an existing Supplier for each 'Link to existing Supplier' row.</p>
+                <p>Imports run one by one. If an import fails, successful imports remain saved and the result is shown below.</p>
+                <sw-button size="small" :disabled="importing" @click="clearSelection">Clear selection</sw-button>
+            </sw-card>
+
+            <sw-card v-if="results.length" title="Import results" style="margin-top: 16px;">
+                <p v-for="(result, index) in results" :key="index">
+                    <strong>{{ result.name }}</strong> — {{ result.success ? 'Imported' : 'Failed' }}: {{ result.message }}
+                </p>
+            </sw-card>
+        </div>
+    </template>
+</sw-page>
+{% endblock %}

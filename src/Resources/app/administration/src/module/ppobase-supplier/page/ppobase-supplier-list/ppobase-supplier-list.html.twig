@@ -11,14 +11,15 @@
             :initial-search="searchTerm"
             @search="onSearch">
         </sw-search-bar>
-
+        <sw-button :routerLink="{ name: 'ppobase.supplier.manufacturerImport' }">Import Manufacturers</sw-button>
         <sw-button variant="primary" class="mt-button--default" :routerLink="{ name: 'ppobase.supplier.create' }">
             {{ $tc('ppobase-supplier.list.buttonCreate') }}
         </sw-button>
     </template>
-
     <template #content>
         <sw-entity-listing
+            :showSettings="true"
+            identifier="ppobase-supplier-list"
             v-if="suppliers"
             ref="supplierListing"
             :repository="supplierRepository"
@@ -30,7 +31,6 @@
             :sort-direction="sortDirection"
             @column-sort="onSortColumn"
             @page-change="onPageChange">
-
             <template #column-active="{ item }">
                 <sw-icon v-if="item.active" name="regular-checkmark-xs" small class="is--active"></sw-icon>
                 <sw-icon v-else name="regular-times-s" small class="is--inactive"></sw-icon>
@@ -39,13 +39,11 @@
             <template #column-itemsIdRange="{ item }">
                 {{ item.itemsIdRange || '-' }}
             </template>
-
             <template #column-companyTradeName="{ item }">
                 <router-link :to="{ name: 'ppobase.supplier.detail', params: { id: item.id } }">
                     {{ item.companyTradeName }}
                 </router-link>
             </template>
-
             <template #actions="{ item }">
                 <sw-context-menu-item :routerLink="{ name: 'ppobase.supplier.detail', params: { id: item.id } }">
                     {{ $tc('ppobase-supplier.list.actionEdit') }}
@@ -58,9 +56,7 @@
                 </sw-context-menu-item>
             </template>
         </sw-entity-listing>
-
         <sw-empty-state v-if="!isLoading && (!suppliers || suppliers.length === 0)" :title="$tc('ppobase-supplier.list.emptyStateTitle')"></sw-empty-state>
-
         <sw-modal v-if="showDeleteModal" :title="$tc('ppobase-supplier.list.deleteModalTitle')" @modal-close="onCloseDeleteModal">
             <p>{{ $tc('ppobase-supplier.list.deleteModalText', 0, { name: supplierToDelete ? supplierToDelete.companyTradeName : '' }) }}</p>
             <template #modal-footer>
@@ -69,6 +65,5 @@
             </template>
         </sw-modal>
     </template>
-
 </sw-page>
 {% endblock %}

@@ -3,6 +3,7 @@ import './page/ppobase-supplier-list';
 import './page/ppobase-supplier-detail';
 import './page/ppobase-supplier-create';
 import './page/ppobase-supplier-products';
+import './page/ppobase-manufacturer-import';
 import deDE from '../../snippet/de-DE.json';
 import enGB from '../../snippet/en-GB.json';
 const { Module } = Shopware;
@@ -14,6 +15,8 @@ Module.register('ppobase-supplier', {
     snippets: { 'de-DE': deDE, 'en-GB': enGB },
     routes: {
         list: { component: 'ppobase-supplier-list', path: 'list' },
+        manufacturerImport: { component: 'ppobase-manufacturer-import', path: 'manufacturer-import',
+            meta: { parentPath: 'ppobase.supplier.list' } },
         detail: { component: 'ppobase-supplier-detail', path: 'detail/:id',
             props: { default: (route) => ({ supplierId: route.params.id }) },
             meta: { parentPath: 'ppobase.supplier.list' } },

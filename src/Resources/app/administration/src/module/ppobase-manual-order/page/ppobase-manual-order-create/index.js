@@ -20,6 +20,7 @@ ShopwareComponent.register('ppobase-manual-order-create', {
 
             // Sales Channel
             salesChannelId: null,
+            salesChannelChosenByUser: false,
             salesChannels: [],
 
             // Customer
@@ -78,6 +79,16 @@ ShopwareComponent.register('ppobase-manual-order-create', {
             showProductResults: false,
             orderItems: [],
             manualOrderItemCounter: 0,
+            groupedContextVersion: 0,
+            groupedLoadingCount: 0,
+            groupedLoadError: false,
+            isContextLoading: false,
+            contextLoadError: '',
+            contextErrors: [],
+            contextRequestId: 0,
+            validatedContextSignature: null,
+            contextRefreshTimeout: null,
+            repriceOnContextChange: false,
 
             // Options
             orderReference: '',
@@ -91,6 +102,9 @@ ShopwareComponent.register('ppobase-manual-order-create', {
     },
 
     computed: {
+        orderContextSignature: function() {
+            return JSON.stringify(this.getContextPayload());
+        },
         salesChannelRepository: function() {
             return this.repositoryFactory.create('sales_channel');
         },
@@ -150,7 +164,19 @@ ShopwareComponent.register('ppobase-manual-order-create', {
                    this.orderItems.length > 0 &&
                    this.shippingMethodId &&
                    this.paymentMethodId &&
+                   (!this.selectedCustomer.boundSalesChannelId || this.selectedCustomer.boundSalesChannelId === this.salesChannelId) &&
+                   this.groupedLoadingCount === 0 &&
+                   !this.groupedLoadError &&
+                   !this.isContextLoading && !this.contextLoadError && this.contextErrors.length === 0 &&
+                   this.validatedContextSignature === this.orderContextSignature &&
+                   !this.orderItems.some(item => item.availabilityError) &&
                    !this.isCreating;
+        }
+    },
+
+    watch: {
+        orderContextSignature: function() {
+            this.scheduleContextRefresh();
         }
     },
 
@@ -161,65 +187,141 @@ ShopwareComponent.register('ppobase-manual-order-create', {
     beforeUnmount: function() {
         if (this.customerSearchTimeout) clearTimeout(this.customerSearchTimeout);
         if (this.productSearchTimeout) clearTimeout(this.productSearchTimeout);
+        if (this.contextRefreshTimeout) clearTimeout(this.contextRefreshTimeout);
+        this.contextRequestId += 1;
     },
 
     methods: {
+        getContextPayload: function() {
+            return {
+                salesChannelId: this.salesChannelId,
+                customerId: this.selectedCustomer?.id || null,
+                shippingAddressId: this.shippingAddressId || null,
+                shippingMethodId: this.shippingMethodId || null,
+                paymentMethodId: this.paymentMethodId || null,
+                shippingCosts: this.shippingCosts,
+                items: this.orderItems.filter(item => !item.ppobaseGroupedChild).map(item => ({
+                    productId: item.productId, quantity: item.quantity, unitPrice: item.unitPrice,
+                    ppobaseRemovedGroupedChildProductIds: item.ppobaseRemovedGroupedChildProductIds || []
+                }))
+            };
+        },
+
+        scheduleContextRefresh: function() {
+            clearTimeout(this.contextRefreshTimeout);
+            this.contextRequestId += 1;
+            this.validatedContextSignature = null;
+            this.contextErrors = [];
+            this.contextLoadError = '';
+            this.productSearchResults = [];
+            this.showProductResults = false;
+            this.isContextLoading = !!this.salesChannelId;
+            if (!this.salesChannelId) return;
+            this.contextRefreshTimeout = setTimeout(() => this.refreshOrderContext(), 200);
+        },
+
+        refreshOrderContext: async function() {
+            clearTimeout(this.contextRefreshTimeout);
+            if (!this.salesChannelId) return;
+            var requestId = ++this.contextRequestId;
+            var signature = this.orderContextSignature;
+            this.isContextLoading = true;
+            this.contextLoadError = '';
+            try {
+                var response = await this.ppobaseApiService.previewManualOrder(this.getContextPayload());
+                if (requestId !== this.contextRequestId || signature !== this.orderContextSignature) return;
+                if (!response.success) throw new Error(response.error);
+                var data = response.data;
+                this.shippingMethods = data.shippingMethods;
+                this.paymentMethods = data.paymentMethods;
+                var choose = function(current, methods, defaultId) {
+                    if (methods.some(method => method.id === current)) return current;
+                    return methods.some(method => method.id === defaultId) ? defaultId : (methods[0]?.id || null);
+                };
+                this.shippingMethodId = choose(this.shippingMethodId, this.shippingMethods, data.defaultShippingMethodId);
+                this.paymentMethodId = choose(this.paymentMethodId, this.paymentMethods, data.defaultPaymentMethodId);
+                this.contextErrors = data.errors || [];
+                for (var item of this.orderItems.filter(item => !item.ppobaseGroupedChild)) {
+                    var product = data.products[item.productId];
+                    item.availabilityError = !product;
+                    if (!product) continue;
+                    item.minPurchase = product.minPurchase;
+                    item.maxPurchase = product.maxPurchase;
+                    item.purchaseSteps = product.purchaseSteps;
+                    item.taxRate = product.taxRate;
+                    var boundedQuantity = Math.max(product.minPurchase, Math.min(item.quantity, product.maxPurchase));
+                    var normalizedQuantity = product.minPurchase + Math.floor((boundedQuantity - product.minPurchase) / product.purchaseSteps) * product.purchaseSteps;
+                    if (item.quantity !== normalizedQuantity) {
+                        item.quantity = normalizedQuantity;
+                        this.syncGroupedChildrenForParent(item);
+                    }
+                    if (this.repriceOnContextChange) item.unitPrice = product.price;
+                    item.lineTotal = Math.round(item.unitPrice * item.quantity * 100) / 100;
+                }
+                this.repriceOnContextChange = false;
+                if (signature !== this.orderContextSignature) {
+                    this.scheduleContextRefresh();
+                } else {
+                    this.validatedContextSignature = signature;
+                }
+            } catch (error) {
+                if (requestId !== this.contextRequestId || signature !== this.orderContextSignature) return;
+                this.contextLoadError = error.response?.data?.error || error.message;
+                this.shippingMethods = [];
+                this.paymentMethods = [];
+            } finally {
+                if (requestId === this.contextRequestId) this.isContextLoading = false;
+            }
+        },
+
+        selectCustomerSalesChannel: function() {
+            var customer = this.selectedCustomer;
+            var channelId = customer?.boundSalesChannelId || (!this.salesChannelChosenByUser ? customer?.salesChannelId : null);
+            if (!channelId || channelId === this.salesChannelId) return;
+            if (this.salesChannels.some(channel => channel.id === channelId)) {
+                this.onSalesChannelChange(channelId, true);
+            } else if (customer?.boundSalesChannelId) {
+                this.createNotificationError({ message: this.$tc('ppobase-manual-order.create.customerChannelUnavailable') });
+            }
+        },
+
         // === Sales Channel ===
         loadSalesChannels: async function() {
             var me = this;
             try {
-                var criteria = new ShopwareCriteria();
-                criteria.addFilter(ShopwareCriteria.equals('active', true));
-                criteria.addSorting(ShopwareCriteria.sort('name', 'ASC'));
-                var result = await me.salesChannelRepository.search(criteria, Shopware.Context.api);
-                me.salesChannels = result.map(function(sc) {
-                    return { id: sc.id, name: sc.translated ? (sc.translated.name || sc.name) : sc.name };
-                });
+                var response = await me.ppobaseApiService.getSalesChannels();
+                if (!response.success) throw new Error(response.error);
+                me.salesChannels = response.data;
+                me.selectCustomerSalesChannel();
 
                 // Auto-select if plugin config has a default sales channel
                 var configuredId = me.configuredSalesChannelId;
-                if (configuredId && me.salesChannels.some(function(sc) { return sc.id === configuredId; })) {
-                    me.onSalesChannelChange(configuredId);
+                if (!me.salesChannelId && !me.selectedCustomer && configuredId && me.salesChannels.some(function(sc) { return sc.id === configuredId; })) {
+                    me.onSalesChannelChange(configuredId, true);
                 }
             } catch (error) {
-                // Fallback to API service if repository fails
-                me.ppobaseApiService.getSalesChannels().then(function(response) {
-                    if (response && response.success && response.data) {
-                        me.salesChannels = response.data;
-                    }
-                }).catch(function() {});
+                me.createNotificationError({ message: error.response?.data?.error || error.message });
             }
         },
 
-        onSalesChannelChange: function(value) {
+        onSalesChannelChange: function(value, automatic = false) {
+            if (this.selectedCustomer && this.selectedCustomer.boundSalesChannelId && this.selectedCustomer.boundSalesChannelId !== value) {
+                this.createNotificationWarning({
+                    message: this.$tc('ppobase-manual-order.create.customerChannelRequired')
+                });
+                return;
+            }
+            if (!automatic) this.salesChannelChosenByUser = !!value;
             this.salesChannelId = value;
+            this.repriceOnContextChange = true;
+            this.productSearchResults = [];
+            this.showProductResults = false;
             this.shippingMethodId = null;
             this.paymentMethodId = null;
             this.shippingMethods = [];
             this.paymentMethods = [];
 
-            if (value) {
-                this.loadShippingMethods(value);
-                this.loadPaymentMethods(value);
-            }
-        },
-
-        loadShippingMethods: function(salesChannelId) {
-            var me = this;
-            me.ppobaseApiService.getShippingMethods(salesChannelId).then(function(response) {
-                if (response.success) {
-                    me.shippingMethods = response.data;
-                }
-            });
-        },
-
-        loadPaymentMethods: function(salesChannelId) {
-            var me = this;
-            me.ppobaseApiService.getPaymentMethods(salesChannelId).then(function(response) {
-                if (response.success) {
-                    me.paymentMethods = response.data;
-                }
-            });
+            this.refreshGroupedChildren();
         },
 
         onShippingMethodChange: function(value) {
@@ -228,6 +330,7 @@ ShopwareComponent.register('ppobase-manual-order-create', {
 
         onShippingAddressChange: function(value) {
             this.shippingAddressId = value;
+            this.refreshGroupedChildren();
         },
 
         onPaymentMethodChange: function(value) {
@@ -263,11 +366,16 @@ ShopwareComponent.register('ppobase-manual-order-create', {
 
         onSelectCustomer: function(customer) {
             this.selectedCustomer = customer;
+            this.customerAddresses = [];
+            this.shippingAddressId = null;
+            this.showNewAddressForm = false;
             this.showCustomerResults = false;
             this.customerSearchTerm = '';
             this.customerSearchResults = [];
             this.showNewCustomerForm = false;
 
+            this.selectCustomerSalesChannel();
+            this.refreshGroupedChildren();
             this.loadCustomerAddresses(customer.id);
         },
 
@@ -275,6 +383,8 @@ ShopwareComponent.register('ppobase-manual-order-create', {
             this.selectedCustomer = null;
             this.customerAddresses = [];
             this.shippingAddressId = null;
+            this.showNewAddressForm = false;
+            this.refreshGroupedChildren();
         },
 
         onToggleNewCustomerForm: function() {
@@ -332,7 +442,8 @@ ShopwareComponent.register('ppobase-manual-order-create', {
                         lastName: me.newCustomer.lastName,
                         email: me.newCustomer.email,
                         customerNumber: '',
-                        company: me.newCustomer.company
+                        company: me.newCustomer.company,
+                        salesChannelId: me.salesChannelId
                     };
                     me.onSelectCustomer(customer);
 
@@ -363,7 +474,7 @@ ShopwareComponent.register('ppobase-manual-order-create', {
         loadCustomerAddresses: function(customerId) {
             var me = this;
             me.ppobaseApiService.getCustomerAddresses(customerId).then(function(response) {
-                if (response.success) {
+                if (response.success && me.selectedCustomer && me.selectedCustomer.id === customerId) {
                     me.customerAddresses = response.data;
                 }
             });
@@ -417,6 +528,7 @@ ShopwareComponent.register('ppobase-manual-order-create', {
                     // Reload addresses and auto-select new one
                     me.loadCustomerAddresses(me.selectedCustomer.id);
                     me.shippingAddressId = response.addressId;
+                    me.refreshGroupedChildren();
                     me.showNewAddressForm = false;
                     me.newAddressValidationActive = false;
 
@@ -457,15 +569,18 @@ ShopwareComponent.register('ppobase-manual-order-create', {
             }
 
             me.productSearchTimeout = setTimeout(function() {
+                var salesChannelId = me.salesChannelId;
+                var signature = me.orderContextSignature;
                 me.productSearchLoading = true;
-                me.ppobaseApiService.searchOrderProducts(value, me.salesChannelId).then(function(response) {
-                    if (response.success) {
+                me.ppobaseApiService.searchOrderProducts(value, salesChannelId, me.getContextPayload()).then(function(response) {
+                    if (response.success && signature === me.orderContextSignature && value === me.productSearchTerm) {
                         me.productSearchResults = response.data;
                         me.showProductResults = true;
                     }
                     me.productSearchLoading = false;
-                }).catch(function() {
+                }).catch(function(error) {
                     me.productSearchLoading = false;
+                    me.createNotificationError({ message: error.response?.data?.error || error.message });
                 });
             }, 300);
         },
@@ -474,9 +589,7 @@ ShopwareComponent.register('ppobase-manual-order-create', {
             // Check if product already in list
             for (var i = 0; i < this.orderItems.length; i++) {
                 if (this.orderItems[i].productId === product.id && !this.orderItems[i].ppobaseGroupedChild) {
-                    this.orderItems[i].quantity += 1;
-                    this.recalcLineTotal(i);
-                    this.syncGroupedChildrenForParent(this.orderItems[i]);
+                    this.onItemQuantityChange(i, this.orderItems[i].quantity + (this.orderItems[i].purchaseSteps || 1));
                     this.showProductResults = false;
                     this.productSearchTerm = '';
                     return;
@@ -489,9 +602,12 @@ ShopwareComponent.register('ppobase-manual-order-create', {
                 productName: product.name,
                 productNumber: product.productNumber,
                 unitPrice: product.price,
-                quantity: 1,
+                quantity: product.minPurchase || 1,
+                minPurchase: product.minPurchase || 1,
+                maxPurchase: product.maxPurchase,
+                purchaseSteps: product.purchaseSteps || 1,
                 taxRate: product.taxRate,
-                lineTotal: product.price,
+                lineTotal: product.price * (product.minPurchase || 1),
                 ppobaseRemovedGroupedChildProductIds: []
             };
 
@@ -516,7 +632,11 @@ ShopwareComponent.register('ppobase-manual-order-create', {
                 return;
             }
             var qty = parseInt(value) || 1;
-            if (qty < 1) qty = 1;
+            var item = this.orderItems[index];
+            var minimum = item.minPurchase || 1;
+            var steps = item.purchaseSteps || 1;
+            qty = Math.max(minimum, Math.min(qty, item.maxPurchase ?? Number.MAX_SAFE_INTEGER));
+            qty = minimum + Math.floor((qty - minimum) / steps) * steps;
             this.orderItems[index].quantity = qty;
             this.recalcLineTotal(index);
             this.syncGroupedChildrenForParent(this.orderItems[index]);
@@ -551,12 +671,31 @@ ShopwareComponent.register('ppobase-manual-order-create', {
             return 'manual-' + Date.now() + '-' + this.manualOrderItemCounter;
         },
 
+        refreshGroupedChildren: async function() {
+            this.groupedContextVersion += 1;
+            this.groupedLoadError = false;
+            this.orderItems = this.orderItems.filter(function(item) { return !item.ppobaseGroupedChild; });
+            if (!this.salesChannelId) return;
+            await Promise.all(this.orderItems.map(parent => this.addGroupedChildrenForParent(parent)));
+        },
+
         addGroupedChildrenForParent: async function(parentItem) {
+            if (!this.salesChannelId) return;
+            var contextVersion = this.groupedContextVersion;
+            var requestId = (parentItem.groupedRequestId || 0) + 1;
+            parentItem.groupedRequestId = requestId;
+            this.groupedLoadingCount += 1;
             try {
-                var response = await this.ppobaseApiService.getGroupedProducts(parentItem.productId);
-                if (!response || !response.success || response.active === false) {
+                var response = await this.ppobaseApiService.getManualOrderGroupedProducts(
+                    parentItem.productId, this.salesChannelId,
+                    this.selectedCustomer ? this.selectedCustomer.id : null, this.shippingAddressId
+                );
+                if (contextVersion !== this.groupedContextVersion || requestId !== parentItem.groupedRequestId ||
+                    !this.orderItems.some(item => item.manualItemId === parentItem.manualItemId)) {
                     return;
                 }
+                if (!response || !response.success) throw new Error(response && response.error);
+                this.orderItems = this.orderItems.filter(item => item.ppobaseGroupedParentItemId !== parentItem.manualItemId);
 
                 var children = response.data || [];
                 for (var i = 0; i < children.length; i++) {
@@ -581,10 +720,15 @@ ShopwareComponent.register('ppobase-manual-order-create', {
                     });
                 }
             } catch (error) {
+                if (contextVersion !== this.groupedContextVersion || requestId !== parentItem.groupedRequestId ||
+                    !this.orderItems.some(item => item.manualItemId === parentItem.manualItemId)) return;
+                this.groupedLoadError = true;
                 this.createNotificationError({
                     title: this.$tc('ppobase-manual-order.create.errorTitle'),
-                    message: error.message || this.$tc('ppobase-manual-order.create.errorMessage')
+                    message: error.response?.data?.error || error.message || this.$tc('ppobase-manual-order.create.errorMessage')
                 });
+            } finally {
+                this.groupedLoadingCount -= 1;
             }
         },
 
@@ -603,6 +747,7 @@ ShopwareComponent.register('ppobase-manual-order-create', {
                 child.unitPrice = 0;
                 child.lineTotal = 0;
             }
+            return this.addGroupedChildrenForParent(parentItem);
         },
 
         rememberRemovedGroupedChild: function(childItem) {
@@ -635,6 +780,7 @@ ShopwareComponent.register('ppobase-manual-order-create', {
         // === Create Order ===
         onCreateOrder: function() {
             var me = this;
+            if (!me.canCreate) return;
 
             // Validate
             if (!me.salesChannelId) {

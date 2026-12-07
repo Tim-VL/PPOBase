@@ -21,13 +21,20 @@
     </template>
 
     <template #content>
-        <sw-card-view>
+        <sw-card-view class="ppobase-full-width">
+            <sw-single-select
+                v-model:value="positionSort"
+                :options="positionSortOptions"
+                label="Sort tab positions"
+                label-property="label"
+                value-property="value"
+            />
             <sw-card
                 :title="$tc('ppobase-tab-positions.list.cardTitle')"
                 :isLoading="isLoading"
             >
                 <sw-data-grid
-                    :dataSource="tabs"
+                    :dataSource="sortedTabs"
                     :columns="columns"
                     :showSelection="false"
                     :showActions="true"

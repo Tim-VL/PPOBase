@@ -17,7 +17,7 @@ Module.register('ppobase-purchase-order', {
     title: 'ppobase-purchase-order.general.mainMenuItemGeneral',
     description: 'ppobase-purchase-order.general.description',
     color: '#1E88E5',
-    icon: 'regular-shopping-bag',
+    icon: 'regular-boxes',
     entity: 'ppobase_purchase_order',
 
     snippets: {
@@ -59,7 +59,7 @@ Module.register('ppobase-purchase-order', {
     },
     settingsItem: [{
         to: 'ppobase.purchase.order.list',
-        icon: 'regular-shopping-bag',
+        icon: 'regular-boxes',
         group: 'plugins',
         position: 30
     }],
@@ -69,7 +69,7 @@ Module.register('ppobase-purchase-order', {
             label: 'ppobase-navigation.purchaseOrders',
             color: '#1E88E5',
             path: 'ppobase.purchase.order.overview',
-            icon: 'regular-shopping-bag',
+            icon: 'regular-boxes',
             // No parent: show PPOBase in the main Administration menu.
             position: 100
         },
@@ -85,7 +85,7 @@ Module.register('ppobase-purchase-order', {
             label: 'ppobase-purchase-order.general.mainMenuItemGeneral',
             color: '#1E88E5',
             path: 'ppobase.purchase.order.list',
-            icon: 'regular-shopping-bag',
+            icon: 'regular-boxes',
             parent: 'ppobase-purchase-order-menu-root',
             position: 20
         },
@@ -94,7 +94,7 @@ Module.register('ppobase-purchase-order', {
             label: 'ppobase-navigation.settings',
             path: 'ppobase.purchase.order.settings',
             parent: 'ppobase-purchase-order-menu-root',
-            position: 50
+            position: 9999
         }
     ]
 });

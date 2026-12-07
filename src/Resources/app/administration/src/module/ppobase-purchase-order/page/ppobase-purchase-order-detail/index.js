@@ -38,6 +38,7 @@ ShopwareComponent.register('ppobase-purchase-order-detail', {
             productSearchQuery: '',
             itemSortBy: 'lineNumber',
             itemSortDirection: 'ASC',
+            itemFilters: {},
             showUnsavedChangesModal: false,
             unsavedChangesAction: null,
             activeTab: 'items',
@@ -52,9 +53,10 @@ ShopwareComponent.register('ppobase-purchase-order-detail', {
         supplierProductRepository: function() { return this.repositoryFactory.create('ppobase_supplier_product'); },
 
         pageTitle: function() {
-            return this.purchaseOrder
-                ? (this.purchaseOrder.poNumber || this.$tc('ppobase-purchase-order.detail.title'))
-                : this.$tc('ppobase-purchase-order.detail.title');
+            if (!this.purchaseOrder) return this.$tc('ppobase-purchase-order.detail.title');
+            var title = this.purchaseOrder.poNumber || this.$tc('ppobase-purchase-order.detail.title');
+            var supplierName = this.purchaseOrder.supplier?.companyTradeName;
+            return supplierName ? title + ' — ' + supplierName : title;
         },
 
         configFromState: function() {
@@ -92,7 +94,7 @@ ShopwareComponent.register('ppobase-purchase-order-detail', {
                 { property: 'productNumber', label: this.$tc('ppobase-purchase-order.detail.columnSku'), width: '120px', allowResize: true, sortable: true },
                 { property: 'ean', label: this.$tc('ppobase-purchase-order.detail.columnEan'), width: '100px', allowResize: true },
                 { property: 'mpn', label: this.$tc('ppobase-purchase-order.detail.columnMpn'), width: '100px', allowResize: true },
-                { property: 'productName', label: this.$tc('ppobase-purchase-order.detail.columnProduct'), primary: true, width: '220px', allowResize: true },
+                { property: 'productName', label: this.$tc('ppobase-purchase-order.detail.columnProduct'), primary: true, width: '420px', allowResize: true },
                 { property: 'quantityOrdered', label: this.$tc('ppobase-purchase-order.detail.columnQty'), width: '130px', align: 'center', allowResize: true },
                 { property: 'unitPrice', label: this.$tc('ppobase-purchase-order.detail.columnUnitPrice'), width: '150px', align: 'right', allowResize: true }
             ];
@@ -139,7 +141,16 @@ ShopwareComponent.register('ppobase-purchase-order-detail', {
 
         sortedItems: function() {
             if (!this.purchaseOrder || !this.purchaseOrder.items) return [];
-            var items = this.purchaseOrder.items.slice();
+            var filters = this.itemFilters;
+            var supplierVat = this.supplierVatPercent;
+            var items = this.purchaseOrder.items.filter(function(item) {
+                return Object.keys(filters).every(function(key) {
+                    var query = String(filters[key] ?? '').trim().toLowerCase();
+                    if (!query) return true;
+                    var value = key === 'taxPercent' ? (item.taxRate || supplierVat) : item[key];
+                    return String(value ?? '').toLowerCase().includes(query);
+                });
+            });
             var key = this.itemSortBy;
             var dir = this.itemSortDirection === 'ASC' ? 1 : -1;
             items.sort(function(a, b) {

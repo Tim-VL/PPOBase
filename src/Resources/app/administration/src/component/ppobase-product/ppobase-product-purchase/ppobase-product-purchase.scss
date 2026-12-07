@@ -1,8 +1,20 @@
 .ppobase-product-purchase {
     display: grid;
-    gap: 16px;
+    gap: 8px;
 
     .mt-card__content {
-        min-height: 350px;
+        min-height: 0;
     }
 }
+
+/* Compact product tab: preserve full-width inputs, remove unnecessary vertical whitespace. */
+.ppobase-product-purchase {
+    .mt-card__content { min-height: 0; padding-block: 12px; }
+    .sw-data-grid__cell-content { padding-block: 5px; }
+    .mt-field { margin-bottom: 8px; }
+    .sw-empty-state { min-height: 0; height: auto; }
+}
+
+/* Supplier rows fill available card width without forced minimum height. */
+.ppobase-product-purchase .sw-data-grid, .ppobase-product-purchase .sw-data-grid__wrapper { width: 100%; }
+.ppobase-product-purchase .ppobase-linked-suppliers { height: 100%; }

@@ -1,0 +1,36 @@
+{% block ppobase_stocktaking_index %}
+<sw-page class="ppobase-stocktaking-index">
+    <template #smart-bar-header><h2>Stocktaking</h2></template>
+    <template #smart-bar-actions>
+        <sw-button variant="primary" :disabled="!!openCount || busy" @click="create">New stocktaking</sw-button>
+    </template>
+    <template #content>
+        <div class="sw-page__main-content-inner" style="padding: 24px;">
+            <sw-card title="Open stocktaking" :is-loading="busy">
+                <div v-if="!openCount">No active stocktaking.</div>
+                <div v-else>
+                    <h3>{{ openCount.reference }} – {{ openCount.name }}</h3>
+                    <p>Draft · Started: {{ openCount.createdAt }} · Last changed: {{ openCount.updatedAt }}</p>
+                    <p>Created by: {{ openCount.createdBy }} · Last changed by: {{ openCount.updatedBy }}</p>
+                    <p>Counted products: {{ openCount.itemCount }}</p>
+                    <sw-button variant="primary" @click="open(openCount)">Continue stocktaking</sw-button>
+                    <sw-button variant="danger" @click="remove(openCount)">Delete draft</sw-button>
+                </div>
+            </sw-card>
+            <sw-card title="Closed stocktakings">
+                <sw-text-field v-model:value="filter" label="Search" placeholder="Reference or name" />
+                <sw-data-grid :data-source="closedRows" :columns="[
+                    { property: 'reference', label: 'Reference', primary: true },
+                    { property: 'name', label: 'Name' },
+                    { property: 'closedAt', label: 'Closed' },
+                    { property: 'closedBy', label: 'Closed by' },
+                    { property: 'itemCount', label: 'Items' },
+                    { property: 'status', label: 'Status' }
+                ]" :show-selection="false" :show-actions="true" :show-settings="true" identifier="ppobase-stocktaking-closed">
+                    <template #actions="{ item }"><sw-context-menu-item @click="open(item)">View / Export</sw-context-menu-item></template>
+                </sw-data-grid>
+            </sw-card>
+        </div>
+    </template>
+</sw-page>
+{% endblock %}

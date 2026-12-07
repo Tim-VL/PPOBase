@@ -1,0 +1,14 @@
+{% block sw_manufacturer_detail_custom_field_sets %}
+    {% parent %}
+    {# Visible only when the Manufacturer has a PPOBase Supplier link. #}
+    <mt-card v-if="ppobaseSupplier" title="PPOBase Supplier" position-identifier="ppobase-manufacturer-supplier">
+        <p><strong>{{ ppobaseSupplier.companyTradeName }}</strong></p>
+        <p v-if="ppobaseSupplier.purchaseEmail || ppobaseSupplier.contactEmail || ppobaseSupplier.companyEmail">
+            Email: {{ ppobaseSupplier.purchaseEmail || ppobaseSupplier.contactEmail || ppobaseSupplier.companyEmail }}
+        </p>
+        <p v-if="ppobaseSupplier.generalPhone">Phone: {{ ppobaseSupplier.generalPhone }}</p>
+        <router-link :to="{ name: 'ppobase.supplier.detail', params: { id: ppobaseSupplier.id } }">
+            Open PPOBase Supplier
+        </router-link>
+    </mt-card>
+{% endblock %}

@@ -8,7 +8,6 @@
                 <sw-button variant="primary" size="small" @click="onApplyFilter">{{ $tc('ppobase-sales-report.common.buttonApply') }}</sw-button>
                 <sw-button variant="ghost" size="small" @click="onResetFilter">{{ $tc('ppobase-sales-report.common.buttonReset') }}</sw-button>
             </div>
-
             <div class="ppobase-sales-report__chart-row">
                 <div class="ppobase-sales-report__chart-container">
                     <h4>{{ $tc('ppobase-sales-report.orders.chartLineTitle') }}</h4>
@@ -23,7 +22,6 @@
                     </div>
                 </div>
             </div>
-
             <div class="ppobase-sales-report__summary-cards" v-if="summary">
                 <div class="ppobase-sales-report__summary-card ppobase-sales-report__summary-card--orders">
                     <div class="ppobase-sales-report__summary-card-icon">
@@ -53,9 +51,10 @@
                     </div>
                 </div>
             </div>
-
             <sw-card :title="$tc('ppobase-sales-report.orders.title')" :isLoading="isLoading">
                 <sw-data-grid
+                    :showSettings="true"
+                    identifier="ppobase-sales-report-orders"
                     v-if="pagedGridOrders && pagedGridOrders.length"
                     :dataSource="pagedGridOrders"
                     :columns="columns"
@@ -73,7 +72,6 @@
                     </template>
                     <template #column-amount_total="{ item }">{{ formatMoney(item.amount_total, item.currency) }}</template>
                 </sw-data-grid>
-
                 <sw-pagination
                     v-if="total > 0"
                     :page="page"

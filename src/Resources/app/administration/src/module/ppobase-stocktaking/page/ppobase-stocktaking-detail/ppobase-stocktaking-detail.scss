@@ -1,0 +1,77 @@
+// Full-width, scanner-first stocktaking layout using Shopware Administration tokens.
+.ppobase-stocktaking-detail {
+    .ppobase-stocktaking-detail__content { width: 100%; max-width: none; padding: 24px; box-sizing: border-box; }
+    .ppobase-stocktaking-detail__notice { padding: 12px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .ppobase-stocktaking-detail__product { margin-top: 24px; padding: 20px; border: 1px solid var(--color-border-primary-default, #d1d9e0); border-radius: 6px; }
+    .ppobase-stocktaking-detail__product-name { margin: 0 0 16px; font-size: clamp(24px, 2.5vw, 36px); font-weight: 700; line-height: 1.2; }
+    .ppobase-stocktaking-detail__meta { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 20px; }
+    .ppobase-stocktaking-detail__meta strong { margin-right: 6px; }
+    .ppobase-stocktaking-detail__stock { display: flex; flex-wrap: wrap; align-items: end; gap: 24px; }
+    .ppobase-stocktaking-detail__stock-current { display: flex; flex-direction: column; min-width: 180px; gap: 6px; }
+    .ppobase-stocktaking-detail__stock-current strong { font-size: 30px; }
+    .ppobase-stocktaking-detail__count-form { display: flex; flex-direction: column; gap: 8px; }
+    .ppobase-stocktaking-detail__count-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .ppobase-stocktaking-detail__count-controls input { width: 132px; padding: 10px 12px; font-size: 24px; }
+    .ppobase-stocktaking-detail__modal-search { display: flex; gap: 8px; margin: 8px 0 16px; }
+    .ppobase-stocktaking-detail__modal-search input { flex: 1; min-width: 0; padding: 9px; }
+    .ppobase-stocktaking-detail__modal-results { display: flex; gap: 8px; flex-wrap: wrap; max-height: 230px; overflow-y: auto; }
+}
+
+// The scanner is the primary workflow: keep its input prominent at the top.
+.ppobase-stocktaking-detail {
+    #ppobase-stocktaking-scan {
+        display: block;
+        min-height: 46px;
+        font-size: 18px;
+        background: var(--color-elevation-surface-default, #fff);
+        border: 1px solid var(--color-border-primary-default, #c2c9d1);
+        border-radius: 4px;
+        box-sizing: border-box;
+    }
+}
+
+// Shopware mounts modal content outside the page container, so this must not
+// be nested under .ppobase-stocktaking-detail.
+#ppobase-barcode-product-search {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    padding: 10px 12px;
+    font-size: 16px;
+    color: var(--color-text-primary-default, #1e1e24);
+    background: var(--color-elevation-surface-default, #fff);
+    border: 1px solid var(--color-border-primary-default, #c2c9d1);
+    border-radius: 4px;
+    box-sizing: border-box;
+}
+#ppobase-barcode-product-search:focus {
+    outline: 2px solid var(--color-border-brand-default, #0870ff);
+    outline-offset: 1px;
+}
+
+// Modal content is teleported outside the Stocktaking page in Shopware.
+// Keep these selectors global so the layout also works in the modal portal.
+.ppobase-barcode-modal {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+
+    &__intro { display: flex; flex-direction: column; gap: 6px; }
+    &__caption { font-size: 13px; font-weight: 600; color: var(--color-text-secondary-default, #60666e); }
+    &__barcode { font-size: 20px; letter-spacing: 0.02em; overflow-wrap: anywhere; }
+    &__hint { margin: 4px 0 0; color: var(--color-text-secondary-default, #60666e); line-height: 1.5; }
+    &__form { display: flex; flex-direction: column; gap: 8px; }
+    &__form label { font-weight: 600; }
+    &__search-row { display: flex; align-items: stretch; gap: 8px; }
+    &__search-row input { flex: 1 1 auto; min-width: 0; }
+    &__search-row .sw-button { flex: 0 0 auto; }
+    &__results { display: flex; flex-direction: column; align-items: stretch; gap: 8px; max-height: 240px; overflow-y: auto; }
+    &__result { width: 100%; height: auto; min-height: 38px; white-space: normal; text-align: left; }
+    &__selected { margin: 0; padding: 10px 12px; border-radius: 4px; background: var(--color-elevation-surface-sunken, #f3f5f7); }
+
+    @media (max-width: 520px) {
+        &__search-row { flex-direction: column; }
+        &__search-row .sw-button { width: 100%; }
+    }
+}

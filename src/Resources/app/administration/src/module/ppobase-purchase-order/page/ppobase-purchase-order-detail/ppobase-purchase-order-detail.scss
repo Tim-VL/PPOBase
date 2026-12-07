@@ -123,3 +123,37 @@
         min-height: 250px !important;
     }
 }
+
+.ppobase-purchase-order-create,
+.ppobase-purchase-order-detail {
+    .ppobase-po-supplier-name {
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .ppobase-po-product-name {
+        display: block;
+        width: 100%;
+        min-width: 340px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .ppobase-po-item-filters {
+        margin-bottom: 20px;
+
+        summary {
+            cursor: pointer;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+
+        &__fields {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+        }
+    }
+}

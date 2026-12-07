@@ -59,6 +59,7 @@ ShopwareComponent.register('ppobase-product-stock-bookings', {
                 { value: 'Samples', label: 'Samples' },
                 { value: 'Shipping Errors', label: 'Shipping Errors' },
                 { value: 'Damage and Spoilage', label: 'Damage and Spoilage' },
+                { value: 'Stock correction', label: 'Stock correction' },
                 { value: '__custom__', label: 'Custom...' },
             ];
         },

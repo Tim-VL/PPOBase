@@ -9,7 +9,6 @@
             :initial-search="searchTerm"
             @search="onSearch">
         </sw-search-bar>
-
         <sw-button
             variant="secondary"
             :disabled="isLoading || (orders.length === 0 && selectedOrders.length === 0)"
@@ -21,7 +20,6 @@
             {{ $tc('ppobase-manual-order.list.buttonCreate') }}
         </sw-button>
     </template>
-
     <template #content>
         <sw-card-view>
             <sw-card :isLoading="isLoading" :title="$tc('ppobase-manual-order.list.title')">
@@ -29,9 +27,9 @@
                     <sw-empty-state :title="$tc('ppobase-manual-order.list.emptyState')">
                     </sw-empty-state>
                 </template>
-
                 <template v-else>
                     <sw-data-grid
+                        :showSettings="true"
                         :dataSource="orders"
                         :columns="columns"
                         :showSelection="true"
@@ -44,7 +42,6 @@
                                 {{ item.orderNumber }}
                             </a>
                         </template>
-
                         <template #column-total="{ item }">
                             {{ formatCurrency(item.total, item.currency) }}
                         </template>
@@ -52,7 +49,6 @@
                         <template #column-createdAt="{ item }">
                             {{ formatDate(item.createdAt) }}
                         </template>
-
                         <template #actions="{ item }">
                             <sw-context-menu-item @click="onViewOrder(item.orderId)">
                                 {{ $tc('ppobase-manual-order.list.actionViewOrder') }}
@@ -68,7 +64,6 @@
                             </sw-context-menu-item>
                         </template>
                     </sw-data-grid>
-
                     <sw-pagination
                         v-if="total > 0"
                         :page="page"

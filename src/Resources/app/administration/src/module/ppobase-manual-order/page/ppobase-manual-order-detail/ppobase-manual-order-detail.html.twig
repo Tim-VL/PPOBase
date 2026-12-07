@@ -7,6 +7,9 @@
         <sw-button @click="onBack">
             {{ $tc('ppobase-manual-order.detail.buttonBack') }}
         </sw-button>
+        <sw-button v-if="order" variant="secondary" :routerLink="{ name: 'sw.order.detail.general', params: { id: orderId } }">
+            {{ $tc('ppobase-manual-order.detail.buttonEditOrder') }}
+        </sw-button>
         <sw-context-button>
             <sw-context-menu-item @click="onPrintInvoice" :disabled="isPrintingInvoice">
                 {{ $tc('ppobase-manual-order.detail.buttonPrintInvoice') }}
@@ -34,6 +37,10 @@
 
             <sw-card :title="$tc('ppobase-manual-order.detail.cardOrderInfo')">
                 <div class="ppobase-manual-order-detail__info-grid">
+                    <div class="ppobase-manual-order-detail__info-row" v-if="order.salesChannelName">
+                        <span class="ppobase-manual-order-detail__info-label">{{ $tc('ppobase-manual-order.create.labelSalesChannel') }}</span>
+                        <span class="ppobase-manual-order-detail__info-value">{{ order.salesChannelName }}</span>
+                    </div>
                     <div class="ppobase-manual-order-detail__info-row">
                         <span class="ppobase-manual-order-detail__info-label">{{ $tc('ppobase-manual-order.detail.labelOrderNumber') }}</span>
                         <span class="ppobase-manual-order-detail__info-value">

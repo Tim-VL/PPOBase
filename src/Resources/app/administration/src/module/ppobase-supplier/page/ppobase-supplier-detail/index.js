@@ -23,6 +23,7 @@ Component.register('ppobase-supplier-detail', {
     data() {
         return {
             supplier: null,
+            linkedManufacturers: [],
             isLoading: false,
             isSaving: false,
             hasChanges: false,
@@ -47,6 +48,8 @@ Component.register('ppobase-supplier-detail', {
     },
 
     computed: {
+        supplierManufacturerRepository() { return this.repositoryFactory.create('ppobase_supplier_manufacturer'); },
+
         supplierRepository() {
             return this.repositoryFactory.create('ppobase_supplier');
         },
@@ -197,7 +200,14 @@ Component.register('ppobase-supplier-detail', {
             this.isLoading = true;
             try {
                 const criteria = new Criteria();
+                criteria.addAssociation('manufacturer');
+                criteria.addAssociation('manufacturer.media');
                 this.supplier = await this.supplierRepository.get(this.supplierId, Shopware.Context.api, criteria);
+                const linkCriteria = new Criteria(1, 500);
+                linkCriteria.addFilter(Criteria.equals('supplierId', this.supplierId));
+                linkCriteria.addAssociation('manufacturer');
+                linkCriteria.addAssociation('manufacturer.media');
+                this.linkedManufacturers = [...await this.supplierManufacturerRepository.search(linkCriteria, Shopware.Context.api)];
 
                 if (!this.supplier) {
                     this.createNotificationError({

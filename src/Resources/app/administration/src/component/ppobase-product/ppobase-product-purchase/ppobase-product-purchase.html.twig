@@ -1,5 +1,5 @@
 <div class="ppobase-product-purchase">
-    <sw-card :title="$tc('ppobase-product.purchase.cardSuppliers')" :isLoading="isLoading">
+    <sw-card class="ppobase-linked-suppliers" :title="$tc('ppobase-product.purchase.cardSuppliers')" :isLoading="isLoading">
         <template #toolbar>
             <sw-button variant="primary" @click="onOpenAddSupplierModal">
                 {{ $tc('ppobase-product.purchase.buttonAddSupplier') }}
@@ -91,6 +91,7 @@
             labelProperty="supplierName"
             valueProperty="supplierId"
             :options="suppliers"
+            :disabled="isSaving"
             @update:value="loadDraftPosForSupplier"
         />
 
@@ -112,11 +113,22 @@
             labelProperty="poNumber"
             valueProperty="id"
             :options="draftPurchaseOrders"
+            :isLoading="isLoadingDraftPos"
+            :disabled="isLoadingDraftPos || draftPosLoadFailed || isSaving"
             :placeholder="$tc('ppobase-product.purchase.labelNewPo')"
         />
+        <sw-button v-if="addToPoForm.purchaseOrderId" size="small" :disabled="isSaving" @click="addToPoForm.purchaseOrderId = null">
+            {{ $tc('ppobase-product.purchase.labelNewPo') }}
+        </sw-button>
+        <sw-alert v-if="draftPosLoadFailed" variant="warning">
+            {{ $tc('ppobase-product.purchase.draftPosLoadError') }}
+            <sw-button size="small" @click="loadDraftPosForSupplier">
+                {{ $tc('ppobase-product.purchase.retryDraftPos') }}
+            </sw-button>
+        </sw-alert>
 
         <template #modal-footer>
-            <sw-button variant="primary" :isLoading="isSaving" :disabled="!addToPoForm.supplierId || !addToPoForm.quantity" @click="onAddToPo">
+            <sw-button variant="primary" :isLoading="isSaving" :disabled="isSaving || isLoadingDraftPos || draftPosLoadFailed || !addToPoForm.supplierId || !addToPoForm.quantity" @click="onAddToPo">
                 {{ $tc('ppobase-product.purchase.buttonAddToPo') }}
             </sw-button>
         </template>
