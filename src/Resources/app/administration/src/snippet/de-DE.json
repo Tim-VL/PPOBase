@@ -304,7 +304,11 @@
             "columnReceiptDate": "Eingangsdatum",
             "columnInvoiceRef": "Rechnungsreferenz",
             "columnCreatedAt": "Erstellt am",
-            "emptyGoodsReceipts": "Keine Wareneingänge für diese Bestellung"
+            "emptyGoodsReceipts": "Keine Wareneingänge für diese Bestellung",
+            "filterColumns": "Artikelspalten filtern",
+            "filterContains": "Enthält…",
+            "clearFilters": "Filter zurücksetzen",
+            "noMatchingItems": "Keine Artikel entsprechen diesen Filtern. Die Bestellsummen enthalten weiterhin alle Artikel."
         },
         "emailCompose": {
             "title": "Bestellung per E-Mail senden",
@@ -353,7 +357,9 @@
             "unsavedChangesMessage": "Sie haben ungespeicherte Änderungen.",
             "buttonSaveAndLeave": "Speichern & Verlassen",
             "buttonDiscardAndLeave": "Verwerfen & Verlassen",
-            "buttonStay": "Bleiben"
+            "buttonStay": "Bleiben",
+            "existingOrdersWarning": "Für diesen Lieferanten bestehen bereits {count} Bestellungen. Die neuesten sind unten aufgeführt. Sie können trotzdem eine weitere Bestellung erstellen.",
+            "existingOrdersCheckFailed": "Bestehende Bestellungen für diesen Lieferanten konnten nicht geprüft werden."
         }
     },
     "ppobase-activity-log": {
@@ -596,7 +602,9 @@
             "supplierAddedMessage": "Lieferant mit Produkt verknüpft.",
             "supplierRemovedMessage": "Lieferant vom Produkt entfernt.",
             "addedToPoMessage": "Produkt zur Bestellung hinzugefügt.",
-            "errorTitle": "Fehler"
+            "errorTitle": "Fehler",
+            "draftPosLoadError": "Bestehende Bestellentwürfe konnten nicht geladen werden. Bitte versuchen Sie es erneut, bevor Sie das Produkt hinzufügen.",
+            "retryDraftPos": "Erneut versuchen"
         },
         "packaging": {
             "cardCarton": "Karton / Verpackung",
@@ -758,17 +766,14 @@
             "title": "Neue manuelle Bestellung",
             "buttonCreate": "Bestellung erstellen",
             "buttonCancel": "Abbrechen",
-
             "cardSalesChannel": "Verkaufskanal",
             "labelSalesChannel": "Verkaufskanal auswählen",
             "salesChannelRequired": "Bitte wählen Sie zuerst einen Verkaufskanal",
-
             "cardCustomer": "Kunde",
             "labelSearchCustomer": "Kunde nach Name, E-Mail oder Nummer suchen...",
             "buttonNewCustomer": "Neuen Kunden anlegen",
             "selectedCustomerLabel": "Ausgewählter Kunde",
             "buttonChangeCustomer": "Ändern",
-
             "cardNewCustomer": "Neuer Kunde",
             "labelSalutation": "Anrede",
             "labelFirstName": "Vorname",
@@ -783,7 +788,6 @@
             "labelCountry": "Land",
             "buttonSaveCustomer": "Kunde speichern",
             "customerCreatedMessage": "Kunde erfolgreich erstellt",
-
             "cardShipping": "Versand",
             "labelShippingMethod": "Versandart",
             "labelShippingCosts": "Versandkosten",
@@ -794,10 +798,8 @@
             "buttonSaveAddress": "Adresse speichern",
             "buttonCancelAddress": "Abbrechen",
             "addressCreatedMessage": "Adresse erfolgreich gespeichert",
-
             "cardPayment": "Zahlung",
             "labelPaymentMethod": "Zahlungsart",
-
             "cardItems": "Bestellpositionen",
             "labelSearchProduct": "Produkt nach Name oder SKU suchen...",
             "buttonAddManualItem": "Manuellen Artikel hinzufügen",
@@ -813,21 +815,18 @@
             "labelSubtotal": "Zwischensumme",
             "labelTaxAmount": "MwSt.",
             "labelGrandTotal": "Gesamtbetrag",
-
             "cardOptions": "Optionen & Notizen",
             "labelOrderReference": "Bestellreferenz",
             "labelNotes": "Notizen",
             "placeholderNotes": "Interne Notizen zu dieser Bestellung...",
             "labelSendConfirmation": "Bestellbestätigung per E-Mail an Kunden senden",
             "labelOpenAfterCreate": "Bestellung nach Erstellung öffnen",
-
             "validationError": "Validierungsfehler",
             "salesChannelRequiredMsg": "Bitte wählen Sie einen Verkaufskanal",
             "customerRequiredMsg": "Bitte wählen oder erstellen Sie einen Kunden",
             "itemsRequiredMsg": "Bitte fügen Sie mindestens einen Artikel hinzu",
             "shippingRequiredMsg": "Bitte wählen Sie eine Versandart",
             "paymentRequiredMsg": "Bitte wählen Sie eine Zahlungsart",
-
             "successTitle": "Bestellung erstellt",
             "successMessage": "Manuelle Bestellung wurde erfolgreich erstellt. Bestellnummer:",
             "buttonViewOrder": "Bestellung anzeigen",
@@ -836,7 +835,13 @@
             "buttonExportExcel": "Nach Excel exportieren",
             "buttonCreateAnother": "Weitere Bestellung erstellen",
             "errorTitle": "Fehler",
-            "errorMessage": "Bestellung konnte nicht erstellt werden."
+            "errorMessage": "Bestellung konnte nicht erstellt werden.",
+            "customerChannelRequired": "Dieser Kunde ist an den unten angezeigten Verkaufskanal gebunden. Wählen Sie einen anderen Kunden, um den Kanal zu ändern.",
+            "customerChannelUnavailable": "Der Verkaufskanal dieses Kunden ist nicht verfügbar. Wählen Sie einen anderen Kunden oder aktivieren Sie den Verkaufskanal.",
+            "customerChannelSelected": "Der Verkaufskanal wurde an den Kunden angepasst. Wählen Sie Versand- und Zahlungsart für diesen Kanal erneut aus.",
+            "groupedLoadFailed": "Die gruppierten Produkte konnten nicht geprüft werden. Laden Sie diese vor dem Erstellen der Bestellung erneut.",
+            "retryGroupedProducts": "Gruppierte Produkte neu laden",
+            "productUnavailable": "In diesem Verkaufskanal nicht verfügbar. Entfernen oder ersetzen Sie diesen Artikel."
         },
         "detail": {
             "title": "Manuelle Bestellung",
@@ -847,12 +852,10 @@
             "buttonExportExcel": "Nach Excel exportieren",
             "buttonViewOrder": "Shopware-Bestellung anzeigen",
             "buttonViewCustomer": "Kunde anzeigen",
-
             "cardOrderInfo": "Bestellinformationen",
             "cardAddresses": "Adressen",
             "cardItems": "Bestellpositionen",
             "cardEdit": "Bestellung bearbeiten",
-
             "labelOrderNumber": "Bestellnummer",
             "labelOrderDate": "Bestelldatum",
             "labelCustomer": "Kunde",
@@ -861,25 +864,22 @@
             "labelShippingDate": "Versanddatum",
             "labelBillingAddress": "Rechnungsadresse",
             "labelShippingAddress": "Lieferadresse",
-
             "columnProduct": "Produkt",
             "columnSku": "SKU",
             "columnQty": "Menge",
             "columnUnitPrice": "Stückpreis",
             "columnTaxRate": "MwSt. %",
             "columnLineTotal": "Gesamt",
-
             "labelSubtotal": "Zwischensumme",
             "labelTaxAmount": "MwSt.",
             "labelGrandTotal": "Gesamtbetrag",
-
             "labelOrderReference": "Bestellreferenz",
             "labelNotes": "Notizen",
-
             "saveSuccessTitle": "Gespeichert",
             "saveSuccessMessage": "Bestellung erfolgreich aktualisiert.",
             "errorTitle": "Fehler",
-            "notFound": "Bestellung nicht gefunden."
+            "notFound": "Bestellung nicht gefunden.",
+            "buttonEditOrder": "Bestellung bearbeiten"
         }
     },
     "ppobase-tab-positions": {

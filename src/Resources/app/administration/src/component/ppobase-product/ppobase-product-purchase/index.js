@@ -20,6 +20,9 @@ ShopwareComponent.register('ppobase-product-purchase', {
             purchaseOrders: [],
             supplierOptions: [],
             draftPurchaseOrders: [],
+            isLoadingDraftPos: false,
+            draftPosLoadFailed: false,
+            draftPosRequestId: 0,
             showAddSupplierModal: false,
             showAddToPoModal: false,
             currencies: [],
@@ -144,19 +147,40 @@ ShopwareComponent.register('ppobase-product-purchase', {
         },
 
         loadDraftPosForSupplier: async function() {
+            var supplierId = this.addToPoForm.supplierId;
+            var requestId = ++this.draftPosRequestId;
             this.draftPurchaseOrders = [];
+            this.addToPoForm.purchaseOrderId = null;
+            this.draftPosLoadFailed = false;
+            this.isLoadingDraftPos = false;
 
-            if (!this.addToPoForm.supplierId) {
+            if (!supplierId) {
                 return;
             }
 
+            this.isLoadingDraftPos = true;
             var poRepository = this.repositoryFactory.create('ppobase_purchase_order');
             var criteria = new ShopwareCriteria();
-            criteria.addFilter(ShopwareCriteria.equals('supplierId', this.addToPoForm.supplierId));
+            criteria.addFilter(ShopwareCriteria.equals('supplierId', supplierId));
             criteria.addFilter(ShopwareCriteria.equals('status', 'draft'));
             criteria.addSorting(ShopwareCriteria.sort('createdAt', 'DESC'));
-            var pos = await poRepository.search(criteria, Shopware.Context.api);
-            this.draftPurchaseOrders = pos;
+            criteria.addSorting(ShopwareCriteria.sort('id', 'DESC'));
+            try {
+                var pos = await poRepository.search(criteria, Shopware.Context.api);
+                if (requestId !== this.draftPosRequestId || supplierId !== this.addToPoForm.supplierId) return;
+                this.draftPurchaseOrders = Array.from(pos);
+                this.addToPoForm.purchaseOrderId = this.draftPurchaseOrders[0]?.id || null;
+            } catch (error) {
+                if (requestId !== this.draftPosRequestId || supplierId !== this.addToPoForm.supplierId) return;
+                // A failed lookup must not be treated as "no existing PO".
+                this.draftPosLoadFailed = true;
+                this.createNotificationError({
+                    title: this.$tc('ppobase-product.purchase.errorTitle'),
+                    message: this.$tc('ppobase-product.purchase.draftPosLoadError'),
+                });
+            } finally {
+                if (requestId === this.draftPosRequestId) this.isLoadingDraftPos = false;
+            }
         },
 
         formatDate: function(value) {
@@ -234,10 +258,11 @@ ShopwareComponent.register('ppobase-product-purchase', {
             this.showAddToPoModal = true;
             this.addToPoForm.supplierId = this.suppliers.length ? this.suppliers[0].supplierId : null;
             this.addToPoForm.purchaseOrderId = null;
-            this.loadDraftPosForSupplier();
+            return this.loadDraftPosForSupplier();
         },
 
         onAddToPo: async function() {
+            if (this.isSaving || this.isLoadingDraftPos || this.draftPosLoadFailed || !this.addToPoForm.supplierId || this.addToPoForm.quantity <= 0) return;
             this.isSaving = true;
             try {
                 var payload = {

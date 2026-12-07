@@ -1,11 +1,11 @@
 .ppobase-product-stock-bookings {
     display: grid;
-    gap: 16px;
+    gap: 8px;
 
     .ppobase-stock-bookings-grid,
     .ppobase-goods-receipts-grid {
         .mt-card__content {
-            min-height: 350px;
+        min-height: 0;
         }
     }
 
@@ -30,4 +30,12 @@
             }
         }
     }
+}
+
+/* Compact product tab: preserve full-width inputs, remove unnecessary vertical whitespace. */
+.ppobase-product-stock-bookings {
+    .mt-card__content { min-height: 0; padding-block: 12px; }
+    .sw-data-grid__cell-content { padding-block: 5px; }
+    .mt-field { margin-bottom: 8px; }
+    .sw-empty-state { min-height: 0; height: auto; }
 }

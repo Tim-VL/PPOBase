@@ -239,9 +239,22 @@ class PpobaseApiService extends ApiService {
         return this.httpClient.get(apiRoute, { params: { term }, headers: this.getBasicHeaders() }).then(r => r.data);
     }
 
-    searchOrderProducts(term, salesChannelId) {
+    searchOrderProducts(term, salesChannelId, options = {}) {
         const apiRoute = `/_action/${this.getApiBasePath()}/manual-order/search-products`;
-        return this.httpClient.get(apiRoute, { params: { term, salesChannelId }, headers: this.getBasicHeaders() }).then(r => r.data);
+        return this.httpClient.post(apiRoute, { ...options, term, salesChannelId }, { headers: this.getBasicHeaders() }).then(r => r.data);
+    }
+
+    previewManualOrder(payload) {
+        const apiRoute = `/_action/${this.getApiBasePath()}/manual-order/preview`;
+        return this.httpClient.post(apiRoute, payload, { headers: this.getBasicHeaders() }).then(r => r.data);
+    }
+
+    getManualOrderGroupedProducts(productId, salesChannelId, customerId, shippingAddressId) {
+        const apiRoute = `/_action/${this.getApiBasePath()}/manual-order/grouped-products/${productId}`;
+        return this.httpClient.get(apiRoute, {
+            params: { salesChannelId, customerId, shippingAddressId },
+            headers: this.getBasicHeaders()
+        }).then(r => r.data);
     }
 
     getSalesChannels() {
@@ -320,6 +333,25 @@ class PpobaseApiService extends ApiService {
             { responseType: 'blob', headers: this.getBasicHeaders() }
         ).then(r => r.data);
     }
+
+    // Stocktaking API: only changed/new source files are shipped in the patch.
+    stocktakingList() { return this.stocktakingRequest('get', ''); }
+    stocktakingCreate() { return this.stocktakingRequest('post', '', {}); }
+    stocktakingGet(id) { return this.stocktakingRequest('get', `/${id}`); }
+    stocktakingSave(id, data) { return this.stocktakingRequest('patch', `/${id}`, data); }
+    stocktakingDelete(id) { return this.stocktakingRequest('delete', `/${id}`); }
+    stocktakingSearch(q) { return this.stocktakingRequest('get', '/search', null, { q }); }
+    stocktakingLinkBarcode(barcode, productId) { return this.stocktakingRequest('post', '/barcode/link', { barcode, productId }); }
+    stocktakingPreview(id) { return this.stocktakingRequest('get', `/${id}/preview`); }
+    stocktakingBook(id, data) { return this.stocktakingRequest('post', `/${id}/book`, data); }
+    stocktakingRemoveItem(id, productId) { return this.stocktakingRequest('delete', `/${id}/item/${productId}`); }
+    stocktakingExport(id) { return this.stocktakingRequest('get', `/${id}/export`, null, null, 'blob').then(r => r.data); }
+
+    stocktakingRequest(method, path, data = null, params = null, responseType = 'json') {
+        return this.httpClient({ method, url: `/_action/ppobase/stocktaking${path}`, data, params,
+            responseType, headers: this.getBasicHeaders() }).then(r => responseType === 'blob' ? r : r.data);
+    }
+
 }
 
 export default PpobaseApiService;
