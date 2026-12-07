@@ -2,7 +2,7 @@
 {% sw_extends '@Framework/documents/delivery_note.html.twig' %}
 
 {#
-    PPOBase – Grouped Products Delivery Note
+    PPOBase – Grouped Products
 
     - Prefix parent products with "SET:"
     - Indent child products
@@ -47,12 +47,12 @@
     {# Display the product label. #}
     {% if isGroupedParent %}
 
-        <strong>SET: {{ lineItem.label|sw_sanitize(null, true) }}</strong>
+        <strong>SET:</strong> {{ lineItem.label|sw_sanitize(null, true) }}
 
     {% elseif isGroupedChild %}
 
-        <span style="padding-left: 20px; display: inline-block;">
-            - {{ lineItem.label|sw_sanitize(null, true) }}
+        <span style="padding-left: 10px; display: inline-block;">
+            > {{ lineItem.label|sw_sanitize(null, true) }}
         </span>
 
     {% else %}

@@ -5,6 +5,9 @@
 
     <services>
         <!-- Entity Definitions -->
+        <service id="PPOBase\Entity\SupplierManufacturer\SupplierManufacturerDefinition">
+            <tag name="shopware.entity.definition" entity="ppobase_supplier_manufacturer"/>
+        </service>
         <service id="PPOBase\Entity\Supplier\SupplierDefinition">
             <tag name="shopware.entity.definition" entity="ppobase_supplier"/>
         </service>
@@ -53,11 +56,17 @@
             <argument type="service" id="ppobase_grouped_product.repository"/>
             <argument type="service" id="product.repository"/>
             <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="Shopware\Core\Content\Product\Cart\ProductGateway"/>
+        </service>
+
+        <service id="PPOBase\Service\AdminUserResolver">
+            <argument type="service" id="user.repository"/>
         </service>
 
         <service id="PPOBase\Service\ActivityLogService">
             <argument type="service" id="ppobase_activity_log.repository"/>
             <argument type="service" id="request_stack"/>
+            <argument type="service" id="PPOBase\Service\AdminUserResolver"/>
         </service>
 
         <service id="PPOBase\Service\PurchaseOrderPdfService">
@@ -80,11 +89,23 @@
             <argument type="service" id="product.repository"/>
             <argument type="service" id="PPOBase\Service\ActivityLogService"/>
             <argument type="service" id="request_stack"/>
+            <argument type="service" id="PPOBase\Service\AdminUserResolver"/>
+        </service>
+
+        <!-- Stocktaking (warehouse physical counts) -->
+        <service id="PPOBase\Service\StocktakingService">
+            <argument type="service" id="Doctrine\DBAL\Connection"/>
+            <argument type="service" id="product.repository"/>
+            <argument type="service" id="ppobase_stock_booking.repository"/>
+            <argument type="service" id="PPOBase\Service\ActivityLogService"/>
+            <argument type="service" id="PPOBase\Service\AdminUserResolver"/>
+        </service>
+        <service id="PPOBase\Controller\Api\StocktakingController" public="true">
+            <argument type="service" id="PPOBase\Service\StocktakingService"/>
         </service>
 
         <!-- Cart Processor: zeros prices of grouped-product children after ProductCartProcessor enriches them -->
         <service id="PPOBase\Cart\GroupedProductCartProcessor">
-            <argument type="service" id="PPOBase\Service\GroupedProductService"/>
             <tag name="shopware.cart.processor" priority="1000"/>
         </service>
 
@@ -188,7 +209,7 @@
 
         <service id="PPOBase\Service\ManualOrderService">
             <argument type="service" id="Shopware\Core\System\SalesChannel\Context\SalesChannelContextFactory"/>
-            <argument type="service" id="Shopware\Core\Checkout\Cart\Processor"/>
+            <argument type="service" id="Shopware\Core\Checkout\Cart\CartRuleLoader"/>
             <argument type="service" id="Shopware\Core\Checkout\Cart\Order\OrderConverter"/>
             <argument type="service" id="order.repository"/>
             <argument type="service" id="customer.repository"/>
@@ -200,6 +221,10 @@
             <argument type="service" id="PPOBase\Service\ActivityLogService"/>
             <argument type="service" id="PPOBase\Service\GroupedProductService"/>
             <argument type="service" id="event_dispatcher"/>
+            <argument type="service" id="sales_channel.product.repository"/>
+            <argument type="service" id="Shopware\Core\Content\Product\Cart\ProductGateway"/>
+            <argument type="service" id="Shopware\Core\Checkout\Shipping\SalesChannel\ShippingMethodRoute"/>
+            <argument type="service" id="Shopware\Core\Checkout\Payment\SalesChannel\PaymentMethodRoute"/>
         </service>
 
         <service id="PPOBase\Controller\Api\ManualOrderController" public="true">
