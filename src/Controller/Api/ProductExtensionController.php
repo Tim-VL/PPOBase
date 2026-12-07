@@ -403,6 +403,23 @@ class ProductExtensionController
             return $bTime <=> $aTime;
         });
 
+        // Only reconstruct balances backwards from actual Stock Booking snapshots.
+        // Missing earlier anchors remain unknown rather than being fabricated.
+        $balance = null;
+        foreach ($rows as $index => $row) {
+            if ($row['stockAfter'] !== null) {
+                $balance = (int) $row['stockAfter'] - (int) $row['quantityChange'];
+                continue;
+            }
+            if ($balance === null) {
+                $rows[$index]['stockAfter'] = null;
+                continue;
+            }
+            $rows[$index]['stockAfter'] = $balance;
+            $rows[$index]['stockAfterEstimated'] = true;
+            $balance -= (int) $row['quantityChange'];
+        }
+
         return new JsonResponse([
             'success' => true,
             'data' => $rows,
@@ -446,6 +463,12 @@ class ProductExtensionController
                 $purchaseOrder = $this->purchaseOrderRepository->search(new Criteria([(string) $purchaseOrderId]), $context)->first();
                 if (!$purchaseOrder) {
                     throw new \RuntimeException('Purchase order not found.');
+                }
+                if ($purchaseOrder->get('supplierId') !== $supplierId) {
+                    throw new \RuntimeException('The selected purchase order belongs to another supplier. Please select the purchase order again.');
+                }
+                if ($purchaseOrder->get('status') !== 'draft') {
+                    throw new \RuntimeException('The selected purchase order is no longer a draft. Please select another draft or create a new purchase order.');
                 }
             }
 

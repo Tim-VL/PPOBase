@@ -4,27 +4,31 @@ namespace PPOBase\Service;
 
 use Doctrine\DBAL\Connection;
 use PPOBase\Entity\GroupedProduct\GroupedProductEntity;
+use Shopware\Core\Content\Product\Cart\ProductGatewayInterface;
+use Shopware\Core\Content\Product\ProductEntity;
+use Shopware\Core\Content\Product\SalesChannel\SalesChannelProductEntity;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Sorting\FieldSorting;
-use Shopware\Core\Content\Product\ProductEntity;
+use Shopware\Core\System\SalesChannel\SalesChannelContext;
 
 class GroupedProductService
 {
     public function __construct(
         private readonly EntityRepository $groupedProductRepository,
         private readonly EntityRepository $productRepository,
-        private readonly Connection       $connection
+        private readonly Connection       $connection,
+        private readonly ProductGatewayInterface $productGateway
     ) {
     }
 
     /**
+     * Returns configured children without sales-channel availability checks.
+     * Storefront and manual-order callers must use getAvailableChildrenForProduct().
+     *
      * @return array<int, array<string, mixed>>
-     */
-    /**
-     * Used by storefront and cart — respects the is_grouped_active flag.
      */
     public function getChildrenForProduct(string $productId, Context $context): array
     {
@@ -40,6 +44,39 @@ class GroupedProductService
         }
 
         return [];
+    }
+
+    /**
+     * Uses the same sales-channel loading and purchasability rules as the cart.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getAvailableChildrenForProduct(string $productId, SalesChannelContext $context): array
+    {
+        // Resolve variant assignments before filtering: unavailable variant children
+        // must not cause a fallback to a different bundle on the parent product.
+        $children = $this->getChildrenForProduct($productId, $context->getContext());
+        if ($children === []) {
+            return [];
+        }
+
+        // The cart gateway applies active status, sales-channel visibility (including
+        // link-only products), inheritance and any gateway decorations/subscribers.
+        $products = $this->productGateway->get(array_column($children, 'childProductId'), $context);
+
+        return array_values(array_filter($children, static function (array $child) use ($products, $productId): bool {
+            $product = $products->get($child['childProductId']);
+            if (!$product instanceof SalesChannelProductEntity || $product->getId() === $productId) {
+                return false;
+            }
+
+            // Match ProductCartProcessor::validateParents()/validateStock(). The
+            // calculated limit accounts for closeout stock and purchase limits;
+            // zero stock alone does not make a non-closeout product unpurchasable.
+            // Actual quantities/steps remain subject to normal cart validation.
+            return $product->getChildCount() <= 0
+                && $product->getCalculatedMaxPurchase() >= ($product->getMinPurchase() ?? 1);
+        }));
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace PPOBase\Service;
 
 use Shopware\Core\Framework\Context;
+use Shopware\Core\Framework\Api\Context\AdminApiSource;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsFilter;
@@ -79,7 +80,8 @@ class ActivityLogService
 
     public function __construct(
         private readonly EntityRepository $activityLogRepository,
-        private readonly RequestStack $requestStack
+        private readonly RequestStack $requestStack,
+        private readonly ?AdminUserResolver $adminUserResolver = null
     ) {
     }
 
@@ -97,12 +99,9 @@ class ActivityLogService
     ): void {
         $request = $this->requestStack->getCurrentRequest();
 
-        if ($userName === null) {
-            $userName = $this->extractUserName($context);
-        }
-        if ($userId === null) {
-            $userId = $this->extractUserId($context);
-        }
+        $resolvedUser = $this->resolveUser($context);
+        $userName ??= $resolvedUser['name'];
+        $userId ??= $resolvedUser['id'];
 
         // Make values human-readable
         $oldValuesJson = $oldValues ? json_encode($this->humanizeValues($oldValues)) : null;
@@ -124,6 +123,27 @@ class ActivityLogService
         ];
 
         $this->activityLogRepository->create([$data], $context);
+    }
+
+    /**
+     * @return array{id: ?string, name: string}
+     */
+    private function resolveUser(Context $context): array
+    {
+        if ($this->adminUserResolver !== null) {
+            return $this->adminUserResolver->resolve($context);
+        }
+
+        // Allows an older compiled container to boot once so the cache can be
+        // cleared during a rolling deployment with the new constructor.
+        $source = $context->getSource();
+        if ($source instanceof AdminApiSource && $source->getUserId()) {
+            $userId = str_replace('-', '', $source->getUserId());
+
+            return ['id' => $userId, 'name' => $userId];
+        }
+
+        return ['id' => null, 'name' => 'System'];
     }
 
     /**
@@ -161,24 +181,6 @@ class ActivityLogService
     {
         $result = preg_replace('/([A-Z])/', ' $1', $input);
         return ucfirst(trim($result));
-    }
-
-    private function extractUserId(Context $context): ?string
-    {
-        $source = $context->getSource();
-        if (method_exists($source, 'getUserId')) {
-            return $source->getUserId();
-        }
-        return null;
-    }
-
-    private function extractUserName(Context $context): string
-    {
-        $source = $context->getSource();
-        if (method_exists($source, 'getUserId') && $source->getUserId()) {
-            return 'Admin';
-        }
-        return 'System';
     }
 
     // Supplier Methods

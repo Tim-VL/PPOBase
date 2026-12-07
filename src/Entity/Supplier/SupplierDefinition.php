@@ -3,6 +3,9 @@
 namespace PPOBase\Entity\Supplier;
 
 use Shopware\Core\Framework\DataAbstractionLayer\EntityDefinition;
+use Shopware\Core\Content\Product\Aggregate\ProductManufacturer\ProductManufacturerDefinition;
+use Shopware\Core\Framework\DataAbstractionLayer\Field\FkField;
+use Shopware\Core\Framework\DataAbstractionLayer\Field\ManyToOneAssociationField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\BoolField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\DateTimeField;
 use Shopware\Core\Framework\DataAbstractionLayer\Field\Flag\ApiAware;
@@ -70,6 +73,11 @@ class SupplierDefinition extends EntityDefinition
         return new FieldCollection([
             (new IdField('id', 'id'))
                 ->addFlags(new ApiAware(), new PrimaryKey(), new Required()),
+
+            // Optional one-time link to a Shopware manufacturer.
+            (new FkField('manufacturer_id', 'manufacturerId', ProductManufacturerDefinition::class))
+                ->addFlags(new ApiAware()),
+            new ManyToOneAssociationField('manufacturer', 'manufacturer_id', ProductManufacturerDefinition::class, 'id', false),
 
             (new BoolField('active', 'active'))
                 ->addFlags(new ApiAware()),

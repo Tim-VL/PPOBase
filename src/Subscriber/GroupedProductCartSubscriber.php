@@ -9,7 +9,7 @@ use Shopware\Core\Checkout\Cart\Event\BeforeLineItemQuantityChangedEvent;
 use Shopware\Core\Checkout\Cart\Event\BeforeLineItemRemovedEvent;
 use Shopware\Core\Checkout\Cart\Event\CartLoadedEvent;
 use Shopware\Core\Checkout\Cart\LineItem\LineItem;
-use Shopware\Core\Framework\Context;
+use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Shopware\Storefront\Page\Checkout\Cart\CheckoutCartPageLoadedEvent;
 use Shopware\Storefront\Page\Checkout\Confirm\CheckoutConfirmPageLoadedEvent;
 use Shopware\Storefront\Page\Checkout\Offcanvas\OffcanvasCartPageLoadedEvent;
@@ -39,12 +39,24 @@ class GroupedProductCartSubscriber implements EventSubscriberInterface
     }
 
     /**
-     * Runs on every cart load so that grouped children stored before this change
-     * (when removable was true) are corrected without needing a cart reset.
+     * Reconciles persisted grouped children before Shopware enriches and validates the cart.
      */
     public function onCartLoaded(CartLoadedEvent $event): void
     {
-        $this->disableGroupedChildRemoval($event->getCart());
+        $cart = $event->getCart();
+
+        // Persisted carts can outlive changes to a grouped-product assignment.
+        // Reconcile them before Shopware collects/enriches product data so stale
+        // children cannot reach checkout as incomplete product line items.
+        foreach ($cart->getLineItems()->getElements() as $lineItem) {
+            if (!$this->isGroupedParentCandidate($lineItem)) {
+                continue;
+            }
+
+            $this->syncGroupedChildren($cart, $lineItem, $event->getSalesChannelContext());
+        }
+
+        $this->disableGroupedChildRemoval($cart);
     }
 
     public function onCheckoutCartPageLoaded(CheckoutCartPageLoadedEvent $event): void
@@ -69,7 +81,7 @@ class GroupedProductCartSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $this->syncGroupedChildren($event->getCart(), $lineItem, $event->getContext());
+        $this->syncGroupedChildren($event->getCart(), $lineItem, $event->getSalesChannelContext());
     }
 
     public function onLineItemQuantityChanged(BeforeLineItemQuantityChangedEvent $event): void
@@ -85,7 +97,7 @@ class GroupedProductCartSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $this->syncGroupedChildren($event->getCart(), $lineItem, $event->getContext());
+        $this->syncGroupedChildren($event->getCart(), $lineItem, $event->getSalesChannelContext());
     }
 
     public function onLineItemRemoved(BeforeLineItemRemovedEvent $event): void
@@ -113,14 +125,40 @@ class GroupedProductCartSubscriber implements EventSubscriberInterface
         }
     }
 
-    private function syncGroupedChildren(Cart $cart, LineItem $parentLineItem, Context $context): void
+    private function syncGroupedChildren(Cart $cart, LineItem $parentLineItem, SalesChannelContext $context): void
     {
         $parentProductId = $parentLineItem->getReferencedId();
         if (!$parentProductId) {
             return;
         }
 
-        $children = $this->groupedProductService->getChildrenForProduct($parentProductId, $context);
+        $children = $this->groupedProductService->getAvailableChildrenForProduct($parentProductId, $context);
+        $desiredChildLineItemIds = [];
+
+        foreach ($children as $child) {
+            $childProductId = (string) ($child['childProductId'] ?? '');
+            if ($childProductId === '' || $childProductId === $parentProductId) {
+                continue;
+            }
+            if ($this->isChildRemovedFromParent($parentLineItem, $childProductId)) {
+                continue;
+            }
+
+            $desiredChildLineItemIds[$this->getGroupedChildLineItemId($parentLineItem->getId(), $childProductId)] = true;
+        }
+
+        // Remove stale children, including legacy 40-character ppobase-* IDs.
+        // The active children are recreated below with valid 32-character IDs.
+        // This also migrates carts saved before the checkout fix.
+        foreach ($cart->getLineItems()->getElements() as $cartLineItem) {
+            if (($cartLineItem->getPayload()['ppobase_grouped_parent_line_item_id'] ?? null) !== $parentLineItem->getId()) {
+                continue;
+            }
+
+            if (!isset($desiredChildLineItemIds[$cartLineItem->getId()])) {
+                $cart->getLineItems()->remove($cartLineItem->getId());
+            }
+        }
 
         foreach ($children as $child) {
             $childProductId = (string) ($child['childProductId'] ?? '');
@@ -240,11 +278,14 @@ class GroupedProductCartSubscriber implements EventSubscriberInterface
     {
         return $lineItem->getType() === LineItem::PRODUCT_LINE_ITEM_TYPE
             && !($lineItem->getPayload()['ppobase_grouped_child'] ?? false)
+            && !($lineItem->getPayload()['ppobase_skip_grouped_children'] ?? false)
             && $lineItem->getReferencedId() !== null;
     }
 
     private function getGroupedChildLineItemId(string $parentLineItemId, string $childProductId): string
     {
+        // Order line item IDs must be 32-character hexadecimal UUID-compatible IDs.
+        // Preserve deterministic IDs so a grouped child is not duplicated on reload.
         return md5($parentLineItemId . '-' . $childProductId);
     }
 }

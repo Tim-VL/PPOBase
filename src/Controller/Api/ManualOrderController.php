@@ -45,11 +45,33 @@ class ManualOrderController
             $result = $this->manualOrderService->createOrder($payload, $context);
 
             return new JsonResponse($result);
+        } catch (\InvalidArgumentException $e) {
+            return new JsonResponse(['success' => false, 'error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         } catch (\Throwable $e) {
             return new JsonResponse([
                 'success' => false,
                 'error' => $e->getMessage(),
             ], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    #[Route(path: '/api/_action/ppobase/manual-order/grouped-products/{productId}', name: 'api.action.ppobase.manual-order.grouped-products', defaults: ['_acl' => ['product:read', 'customer:read', 'order:create']], methods: ['GET'])]
+    public function getAvailableGroupedProducts(string $productId, Request $request, Context $context): JsonResponse
+    {
+        try {
+            $children = $this->manualOrderService->getAvailableGroupedProducts(
+                $productId,
+                $request->query->getString('salesChannelId'),
+                [
+                    'customerId' => $request->query->getString('customerId'),
+                    'shippingAddressId' => $request->query->getString('shippingAddressId') ?: null,
+                ],
+                $context
+            );
+
+            return new JsonResponse(['success' => true, 'data' => $children]);
+        } catch (\InvalidArgumentException $e) {
+            return new JsonResponse(['success' => false, 'error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }
     }
 
@@ -147,17 +169,28 @@ class ManualOrderController
         return new JsonResponse(['success' => true, 'data' => $data]);
     }
 
-    #[Route(path: '/api/_action/ppobase/manual-order/search-products', name: 'api.action.ppobase.manual-order.search-products', methods: ['GET'])]
+    #[Route(path: '/api/_action/ppobase/manual-order/preview', name: 'api.action.ppobase.manual-order.preview', defaults: ['_acl' => ['product:read', 'customer:read', 'order:create']], methods: ['POST'])]
+    public function previewOrder(Request $request, Context $context): JsonResponse
+    {
+        try {
+            return new JsonResponse(['success' => true, 'data' => $this->manualOrderService->getOrderPreview($request->toArray(), $context)]);
+        } catch (\InvalidArgumentException $e) {
+            return new JsonResponse(['success' => false, 'error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
+        }
+    }
+
+    #[Route(path: '/api/_action/ppobase/manual-order/search-products', name: 'api.action.ppobase.manual-order.search-products', methods: ['GET', 'POST'])]
     public function searchProducts(Request $request, Context $context): JsonResponse
     {
-        $term = $request->query->get('term', '');
-        $salesChannelId = $request->query->get('salesChannelId', '');
+        $options = $request->isMethod('POST') ? $request->toArray() : $request->query->all();
+        $term = $options['term'] ?? '';
+        $salesChannelId = $options['salesChannelId'] ?? '';
 
         if (strlen($term) < 1 || !$salesChannelId) {
             return new JsonResponse(['success' => true, 'data' => []]);
         }
 
-        $data = $this->manualOrderService->searchProducts($term, $salesChannelId, $context);
+        $data = $this->manualOrderService->searchProducts($term, $salesChannelId, $context, $options);
 
         return new JsonResponse(['success' => true, 'data' => $data]);
     }

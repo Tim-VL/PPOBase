@@ -31,7 +31,7 @@ class GroupedProductStorefrontSubscriber implements EventSubscriberInterface
         $salesChannelContext = $event->getSalesChannelContext();
         $context             = $salesChannelContext->getContext();
 
-        $children = $this->groupedProductService->getChildrenForProduct($productId, $context);
+        $children = $this->groupedProductService->getAvailableChildrenForProduct($productId, $salesChannelContext);
 
         if (!empty($children)) {
             // Enrich each child with a formatted price for the current currency
