@@ -1,0 +1,10 @@
+/* PPOBase Administration layout only; no changes to Shopware core views. */
+.sw-page[class*="ppobase-"] {
+    .sw-card-view, .sw-card-view__content,
+    .sw-page__main-content-inner, .sw-card, .mt-card,
+    .sw-tabs, .sw-tabs__content {
+        max-width: none !important;
+        width: 100%;
+    }
+    .sw-card-view__content { padding-inline: 16px; }
+}

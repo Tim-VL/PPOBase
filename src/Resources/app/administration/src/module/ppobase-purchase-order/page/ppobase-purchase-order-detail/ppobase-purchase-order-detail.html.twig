@@ -40,7 +40,7 @@
                     <sw-text-field v-model:value="purchaseOrder.poNumber" :label="$tc('ppobase-purchase-order.detail.labelPoNumber')" :disabled="true"></sw-text-field>
                     <div>
                         <label class="sw-field__label">{{ $tc('ppobase-purchase-order.detail.labelSupplier') }}</label>
-                        <p>{{ purchaseOrder.supplier ? purchaseOrder.supplier.companyTradeName : '-' }}</p>
+                        <p class="ppobase-po-supplier-name">{{ purchaseOrder.supplier ? purchaseOrder.supplier.companyTradeName : '-' }}</p>
                         <template v-if="purchaseOrder.supplier && purchaseOrder.supplier.vatPercent > 0">
                             <small style="color: #999;">{{ $tc('ppobase-purchase-order.detail.labelVatPercent') }}: {{ purchaseOrder.supplier.vatPercent }}%</small>
                         </template>
@@ -81,8 +81,26 @@
                     </sw-button>
                 </template>
 
+                <details v-if="purchaseOrder.items && purchaseOrder.items.length" class="ppobase-po-item-filters">
+                    <summary>{{ $tc('ppobase-purchase-order.detail.filterColumns') }}</summary>
+                    <div class="ppobase-po-item-filters__fields">
+                        <sw-text-field v-for="column in itemColumns" :key="column.property"
+                            v-model:value="itemFilters[column.property]"
+                            :label="column.label"
+                            :placeholder="$tc('ppobase-purchase-order.detail.filterContains')"
+                            size="small">
+                        </sw-text-field>
+                    </div>
+                    <sw-button size="small" @click="itemFilters = {}">{{ $tc('ppobase-purchase-order.detail.clearFilters') }}</sw-button>
+                </details>
+                <sw-alert v-if="purchaseOrder.items && purchaseOrder.items.length && !sortedItems.length" variant="info">
+                    {{ $tc('ppobase-purchase-order.detail.noMatchingItems') }}
+                </sw-alert>
                 <sw-data-grid
                     v-if="purchaseOrder.items && purchaseOrder.items.length > 0"
+                    identifier="ppobase-po-detail-items"
+                    :allowColumnEdit="true"
+                    :showSettings="true"
                     :dataSource="sortedItems"
                     :columns="itemColumns"
                     :showSelection="false"
@@ -122,10 +140,10 @@
                             v-if="isEditable"
                             v-model:value="item.productName"
                             size="small"
-                            style="width: 100%; min-width: 180px;"
+                            class="ppobase-po-product-name"
                             @change="onFormChange">
                         </sw-text-field>
-                        <span v-else>{{ item.productName }}</span>
+                        <span v-else class="ppobase-po-product-name">{{ item.productName }}</span>
                     </template>
                     <template #column-quantityOrdered="{ item }">
                         <sw-number-field

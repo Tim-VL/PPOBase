@@ -1,0 +1,150 @@
+{% block ppobase_stocktaking_detail %}
+<sw-page class="ppobase-stocktaking-detail">
+    <template #smart-bar-header><h2>Stocktaking {{ count.reference }}</h2></template>
+    <template #smart-bar-actions>
+        <sw-button @click="$router.push({ name: 'ppobase.stocktaking.index' })">Back</sw-button>
+        <sw-button @click="refresh">Refresh</sw-button>
+        <sw-button @click="exportExcel">Export Excel</sw-button>
+        <sw-button v-if="isDraft" @click="saveDraft" :disabled="busy">Save draft</sw-button>
+        <sw-button v-if="isDraft" variant="primary" @click="checkBook" :disabled="busy">Book stock</sw-button>
+    </template>
+    <template #content>
+        <div class="ppobase-stocktaking-detail__content">
+            <sw-card v-if="isDraft" title="Scan barcode / Search product">
+                <form @submit.prevent="find">
+                    <label for="ppobase-stocktaking-scan">EAN, SKU or product name</label>
+                    <input id="ppobase-stocktaking-scan" ref="barcode" v-model="search" type="text"
+                        autocomplete="off" style="width: 100%; padding: 10px; margin: 8px 0;" />
+                    <sw-button type="submit">Find product</sw-button>
+                </form>
+                <div v-if="notice" class="ppobase-stocktaking-detail__notice" role="status">
+                    {{ notice }}
+                    <sw-button v-if="unknownBarcode && !current" size="small" @click="openBarcodeModal">
+                        Link barcode to product
+                    </sw-button>
+                </div>
+                <div v-if="matches.length && !current">
+                    <p>Choose product:</p>
+                    <div v-for="item in matches" :key="item.id" style="margin-bottom: 6px;">
+                        <sw-button @click="select(item)">{{ item.sku }} – {{ item.name }} ({{ item.ean }})</sw-button>
+                    </div>
+                </div>
+                <section v-if="current" class="ppobase-stocktaking-detail__product" aria-label="Selected product">
+                    <h2 class="ppobase-stocktaking-detail__product-name">{{ current.name }}</h2>
+                    <div class="ppobase-stocktaking-detail__meta">
+                        <span><strong>SKU</strong> {{ current.sku }}</span>
+                        <span><strong>EAN</strong> {{ current.ean || '-' }}</span>
+                        <span><strong>Purchase price</strong> {{ current.purchasePrice == null ? '-' : current.purchasePrice }} {{ current.purchaseCurrency }}</span>
+                    </div>
+                    <div class="ppobase-stocktaking-detail__stock">
+                        <div class="ppobase-stocktaking-detail__stock-current">
+                            <span>Current Shopware stock</span>
+                            <strong>{{ current.stock }}</strong>
+                        </div>
+                        <form class="ppobase-stocktaking-detail__count-form" @submit.prevent="saveItem">
+                            <label for="ppobase-stocktaking-quantity">New stock (absolute quantity)</label>
+                            <div class="ppobase-stocktaking-detail__count-controls">
+                                <input id="ppobase-stocktaking-quantity" ref="quantity" v-model.number="quantity"
+                                    type="number" min="0" step="1" required />
+                                <sw-button variant="primary" type="submit" :disabled="busy">Save count</sw-button>
+                                <sw-button type="button" @click="cancelSelection">Cancel</sw-button>
+                            </div>
+                        </form>
+                    </div>
+                </section>
+            </sw-card>
+            <sw-card title="Count information" :is-loading="busy">
+                <sw-text-field v-if="isDraft" v-model:value="count.name" label="Name" />
+                <p v-else>{{ count.name }}</p>
+                <p>Status: {{ isDraft ? 'Draft' : 'Booked / Closed' }}</p>
+                <p>Started: {{ count.createdAt }} · Created by: {{ count.createdBy }}</p>
+                <p>Last changed: {{ count.updatedAt }} · By: {{ count.updatedBy }}</p>
+                <p v-if="!isDraft">Closed: {{ count.closedAt }} · By: {{ count.closedBy }}</p>
+            </sw-card>
+            <sw-modal v-if="barcodeModalOpen" title="Link barcode to product" @modal-close="closeBarcodeModal">
+                <div class="ppobase-barcode-modal">
+                    <div class="ppobase-barcode-modal__intro">
+                        <span class="ppobase-barcode-modal__caption">Unknown barcode</span>
+                        <strong class="ppobase-barcode-modal__barcode">{{ unknownBarcode }}</strong>
+                        <p class="ppobase-barcode-modal__hint">
+                            Link this barcode to an existing product. The Shopware EAN will not be changed.
+                        </p>
+                    </div>
+                    <form class="ppobase-barcode-modal__form" @submit.prevent="findBarcodeProduct">
+                        <label for="ppobase-barcode-product-search">Find existing product (SKU or name)</label>
+                        <div class="ppobase-barcode-modal__search-row">
+                            <input id="ppobase-barcode-product-search" ref="barcodeProductInput"
+                                v-model="barcodeProductSearch" type="text" autocomplete="off"
+                                placeholder="Enter SKU or product name" aria-label="Search existing product" />
+                            <sw-button type="submit">Search</sw-button>
+                        </div>
+                    </form>
+                    <div v-if="barcodeMatches.length" class="ppobase-barcode-modal__results">
+                        <span class="ppobase-barcode-modal__caption">Search results</span>
+                        <sw-button v-for="product in barcodeMatches" :key="product.id"
+                            class="ppobase-barcode-modal__result" size="small"
+                            :variant="barcodeProduct?.id === product.id ? 'primary' : 'secondary'"
+                            @click="barcodeProduct = product">
+                            {{ product.name }} · SKU: {{ product.sku }} · EAN: {{ product.ean || '-' }}
+                        </sw-button>
+                    </div>
+                    <p v-if="barcodeProduct" class="ppobase-barcode-modal__selected">
+                        Selected product: <strong>{{ barcodeProduct.name }}</strong>
+                    </p>
+                </div>
+                <template #modal-footer>
+                    <sw-button @click="closeBarcodeModal">Cancel</sw-button>
+                    <sw-button variant="primary" :disabled="!barcodeProduct || busy" @click="saveBarcodeLink">
+                        Link barcode
+                    </sw-button>
+                </template>
+            </sw-modal>
+            <!-- The stock booking confirmation must be visible immediately, not below the fold. -->
+            <sw-modal v-if="preview" title="Confirm stock booking" @modal-close="closeBookingPreview">
+                <p><strong>Choose which products to book:</strong></p>
+                <label style="display: block; padding: 6px 0;">
+                    <input type="radio" v-model="bookMode" value="counted" />
+                    <strong>Only counted products (recommended)</strong> — book {{ preview.counted }} products in this count. All other stock stays unchanged.
+                </label>
+                <label style="display: block; padding: 6px 0;">
+                    <input type="radio" v-model="bookMode" value="all" />
+                    <strong>All eligible products</strong> — book counted products and set {{ preview.uncounted }} uncounted products to zero.
+                </label>
+                <p v-if="bookMode === 'all'" style="color: #b42318; margin-top: 12px;">
+                    <strong>WARNING:</strong> {{ preview.uncounted }} uncounted products will be set to zero,
+                    including {{ preview.uncountedWithStock }} products currently having non-zero stock.
+                </p>
+                <p>Counted: {{ preview.counted }} · Eligible products: {{ preview.totalProducts }}</p>
+                <p v-if="preview.unavailableCounted" style="color: #b42318;">{{ preview.unavailableCounted }} counted products are no longer eligible. Remove them before booking.</p>
+                <p v-if="preview.stockChanged.length">Shopware stock has changed since these products were counted:</p>
+                <ul><li v-for="row in preview.stockChanged" :key="row.productId">
+                    {{ row.sku }}: original {{ row.countedAtStock }}, now {{ row.currentStock }}
+                </li></ul>
+                <label v-if="bookMode === 'all'" style="display: block; padding: 8px 0;">
+                    <input type="checkbox" v-model="confirmZero" /> I understand that all uncounted products will be set to zero.
+                </label>
+                <label style="display: block; padding: 8px 0;">
+                    <input type="checkbox" v-model="confirmChanges" /> I have reviewed current stock and confirm the booking.
+                </label>
+                <template #modal-footer>
+                    <sw-button :disabled="busy" @click="closeBookingPreview">Cancel</sw-button>
+                    <sw-button variant="danger" :disabled="(bookMode === 'all' && !confirmZero) || !confirmChanges || busy || !!preview.unavailableCounted" @click="book">
+                        Confirm &amp; Book Stock
+                    </sw-button>
+                </template>
+            </sw-modal>
+            <sw-card title="Counted products (latest first)">
+                <p>{{ countedItems.length }} counted products</p>
+                <sw-data-grid :data-source="countedItems" :columns="columns"
+                    :show-selection="false" :show-actions="true" :show-settings="true"
+                    identifier="ppobase-stocktaking-items">
+                    <template #actions="{ item }">
+                        <sw-context-menu-item v-if="isDraft" @click="selectItem(item)">Edit</sw-context-menu-item>
+                        <sw-context-menu-item v-if="isDraft" variant="danger" @click="remove(item)">Remove</sw-context-menu-item>
+                    </template>
+                </sw-data-grid>
+            </sw-card>
+        </div>
+    </template>
+</sw-page>
+{% endblock %}

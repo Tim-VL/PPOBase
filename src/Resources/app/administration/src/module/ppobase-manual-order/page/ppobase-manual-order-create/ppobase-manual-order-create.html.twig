@@ -22,9 +22,28 @@
                     labelProperty="name"
                     valueProperty="id"
                     :value="salesChannelId"
+                    :disabled="!!(selectedCustomer && selectedCustomer.boundSalesChannelId)"
                     @update:value="onSalesChannelChange"
                 >
                 </sw-single-select>
+                <sw-loader v-if="isContextLoading" />
+                <sw-alert v-if="contextLoadError" variant="error">
+                    {{ contextLoadError }}
+                    <sw-button size="small" @click="refreshOrderContext">{{ $tc('ppobase-product.purchase.retryDraftPos') }}</sw-button>
+                </sw-alert>
+                <sw-alert v-for="message in contextErrors" :key="message" variant="warning">
+                    {{ message }}
+                </sw-alert>
+                <sw-alert v-if="selectedCustomer && selectedCustomer.boundSalesChannelId" variant="info">
+                    {{ $tc('ppobase-manual-order.create.customerChannelRequired') }}
+                    {{ selectedCustomer.boundSalesChannelName }}
+                </sw-alert>
+                <sw-alert v-if="groupedLoadError" variant="warning">
+                    {{ $tc('ppobase-manual-order.create.groupedLoadFailed') }}
+                    <sw-button size="small" @click="refreshGroupedChildren">
+                        {{ $tc('ppobase-manual-order.create.retryGroupedProducts') }}
+                    </sw-button>
+                </sw-alert>
             </sw-card>
 
             <sw-card :title="$tc('ppobase-manual-order.create.cardShippingAddress')">
@@ -100,7 +119,7 @@
                     valueProperty="id"
                     :value="shippingMethodId"
                     @update:value="onShippingMethodChange"
-                    :disabled="!salesChannelId"
+                    :disabled="!salesChannelId || isContextLoading"
                 >
                 </sw-single-select>
 
@@ -257,6 +276,9 @@
                             <tr v-for="(item, index) in orderItems" :key="index">
                                 <td>
                                     {{ item.productName }}
+                                    <div v-if="item.availabilityError" class="ppobase-manual-order-create__unavailable">
+                                        {{ $tc('ppobase-manual-order.create.productUnavailable') }}
+                                    </div>
                                     <sw-label
                                         v-if="item.ppobaseGroupedChild"
                                         size="small"
@@ -271,7 +293,7 @@
                                     <input type="number" class="ppobase-manual-order-create__inline-input" :value="item.unitPrice" @input="onItemPriceChange(index, $event.target.value)" step="0.01" min="0" :disabled="item.ppobaseGroupedChild">
                                 </td>
                                 <td>
-                                    <input type="number" class="ppobase-manual-order-create__inline-input" :value="item.quantity" @input="onItemQuantityChange(index, $event.target.value)" min="1" step="1" :disabled="item.ppobaseGroupedChild">
+                                    <input type="number" class="ppobase-manual-order-create__inline-input" :value="item.quantity" @change="onItemQuantityChange(index, $event.target.value)" :min="item.minPurchase || 1" :max="item.maxPurchase" :step="item.purchaseSteps || 1" :disabled="item.ppobaseGroupedChild">
                                 </td>
                                 <td style="text-align: center;">
                                     {{ item.taxRate }}%
@@ -319,7 +341,7 @@
                     valueProperty="id"
                     :value="paymentMethodId"
                     @update:value="onPaymentMethodChange"
-                    :disabled="!salesChannelId"
+                    :disabled="!salesChannelId || isContextLoading"
                 >
                 </sw-single-select>
             </sw-card>

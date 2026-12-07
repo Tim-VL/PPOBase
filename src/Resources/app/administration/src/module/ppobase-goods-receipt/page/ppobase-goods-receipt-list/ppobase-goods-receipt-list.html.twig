@@ -4,7 +4,6 @@
     <template #smart-bar-header>
         <h2>{{ $tc('ppobase-goods-receipt.list.title') }}</h2>
     </template>
-
     <template #smart-bar-actions>
         <div class="ppobase-goods-receipt-list__status-filter">
             <sw-single-select
@@ -16,18 +15,18 @@
             </sw-single-select>
         </div>
     </template>
-
     <template #search-bar>
         <sw-search-bar
             :initial-search-type="$tc('ppobase-goods-receipt.list.title')"
             @search="onSearch">
         </sw-search-bar>
     </template>
-
     <template #content>
         <sw-card-view>
             <sw-card :isLoading="isLoading">
                 <sw-data-grid
+                    :showSettings="true"
+                    identifier="ppobase-goods-receipt-list"
                     v-if="goodsReceipts && goodsReceipts.length > 0"
                     :dataSource="goodsReceipts"
                     :columns="columns"
@@ -60,7 +59,6 @@
                         {{ formatDate(item.createdAt) }}
                     </template>
                 </sw-data-grid>
-
                 <sw-pagination
                     v-if="total > 0"
                     :page="page"

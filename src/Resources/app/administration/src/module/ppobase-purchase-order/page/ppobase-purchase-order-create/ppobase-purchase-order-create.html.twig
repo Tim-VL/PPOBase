@@ -40,6 +40,17 @@
                         @update:value="onSalesChannelSelected">
                     </sw-entity-single-select>
                 </sw-container>
+                <sw-alert v-if="existingSupplierOrderCount > 0" variant="warning" :closable="false">
+                    {{ $tc('ppobase-purchase-order.create.existingOrdersWarning', existingSupplierOrderCount, { count: existingSupplierOrderCount }) }}
+                    <ul>
+                        <li v-for="existingOrder in existingSupplierOrders" :key="existingOrder.id">
+                            <router-link :to="{ name: 'ppobase.purchase.order.detail', params: { id: existingOrder.id } }">
+                                {{ existingOrder.poNumber }}
+                            </router-link>
+                            — {{ $tc('ppobase-purchase-order.status.' + existingOrder.status) }}
+                        </li>
+                    </ul>
+                </sw-alert>
             </sw-card>
 
             <template v-if="purchaseOrder">
@@ -48,7 +59,7 @@
                         <sw-text-field v-model:value="purchaseOrder.poNumber" :label="$tc('ppobase-purchase-order.detail.labelPoNumber')" :disabled="true"></sw-text-field>
                         <div>
                             <label class="sw-field__label">{{ $tc('ppobase-purchase-order.detail.labelSupplier') }}</label>
-                            <p><strong>{{ purchaseOrder.supplier ? purchaseOrder.supplier.companyTradeName : '-' }}</strong></p>
+                            <p class="ppobase-po-supplier-name">{{ purchaseOrder.supplier ? purchaseOrder.supplier.companyTradeName : '-' }}</p>
                             <template v-if="purchaseOrder.supplier && purchaseOrder.supplier.vatPercent > 0">
                                 <small style="color: #999;">{{ $tc('ppobase-purchase-order.detail.labelVatPercent') }}: {{ purchaseOrder.supplier.vatPercent }}%</small>
                             </template>
@@ -79,6 +90,9 @@
 
                     <sw-data-grid
                         v-if="purchaseOrder.items && purchaseOrder.items.length > 0"
+                        identifier="ppobase-po-create-items"
+                        :allowColumnEdit="true"
+                        :showSettings="true"
                         :dataSource="purchaseOrder.items"
                         :columns="itemColumns"
                         :showSelection="false"
@@ -93,7 +107,7 @@
                             <span v-else>{{ item.productNumber }}</span>
                         </template>
                         <template #column-productName="{ item }">
-                            <sw-text-field v-model:value="item.productName" size="small"></sw-text-field>
+                            <sw-text-field v-model:value="item.productName" class="ppobase-po-product-name" size="small"></sw-text-field>
                         </template>
                         <template #column-ean="{ item }">
                             <sw-text-field v-model:value="item.ean" size="small" :placeholder="$tc('ppobase-purchase-order.detail.columnEan')"></sw-text-field>

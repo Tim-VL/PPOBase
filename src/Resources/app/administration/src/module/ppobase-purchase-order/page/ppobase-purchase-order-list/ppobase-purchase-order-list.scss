@@ -1,6 +1,7 @@
 .ppobase-purchase-order-list {
     .sw-field.sw-single-select {
         margin-bottom: unset !important;
+        width: 300px;
     }
 
     .sw-page__smart-bar-actions {
@@ -17,5 +18,12 @@
     }
     .mt-button--default {
         height: 45px;
+    }
+    .sw-single-select__selection-text {
+        display: flex;
+    }
+    .smart-bar__header {
+        left: 20px;
+        position: absolute;
     }
 }

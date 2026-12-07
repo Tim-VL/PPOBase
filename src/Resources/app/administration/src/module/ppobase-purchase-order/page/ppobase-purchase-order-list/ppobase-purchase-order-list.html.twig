@@ -1,12 +1,11 @@
 {% block ppobase_purchase_order_list %}
 <sw-page class="ppobase-purchase-order-list">
-    
+
     {% block ppobase_purchase_order_list_smart_bar_header %}
     <template #smart-bar-header>
         <h2>{{ $tc('ppobase-purchase-order.list.title') }}</h2>
     </template>
     {% endblock %}
-
     {% block ppobase_purchase_order_list_smart_bar_actions %}
     <template #smart-bar-actions>
         <sw-single-select
@@ -15,7 +14,6 @@
             :placeholder="$tc('ppobase-purchase-order.list.filterStatus')"
             @update:value="onStatusFilterChange">
         </sw-single-select>
-
         <sw-search-bar
             :initial-search-type="$tc('ppobase-purchase-order.list.title')"
             :initial-search="searchTerm"
@@ -30,10 +28,11 @@
         </sw-button>
     </template>
     {% endblock %}
-
     {% block ppobase_purchase_order_list_content %}
     <template #content>
         <sw-entity-listing
+            :showSettings="true"
+            identifier="ppobase-purchase-order-list"
             v-if="purchaseOrders"
             ref="purchaseOrderListing"
             :repository="purchaseOrderRepository"
@@ -45,7 +44,6 @@
             :sort-direction="sortDirection"
             @column-sort="onSortColumn"
             @page-change="onPageChange">
-
             {% block ppobase_purchase_order_list_column_po_number %}
             <template #column-poNumber="{ item }">
                 <router-link :to="{ name: 'ppobase.purchase.order.detail', params: { id: item.id } }">
@@ -53,13 +51,11 @@
                 </router-link>
             </template>
             {% endblock %}
-
             {% block ppobase_purchase_order_list_column_supplier %}
             <template #column-supplier.companyTradeName="{ item }">
                 {{ item.supplier ? item.supplier.companyTradeName : '-' }}
             </template>
             {% endblock %}
-
             {% block ppobase_purchase_order_list_column_status %}
             <template #column-status="{ item }">
                 <sw-label
@@ -70,7 +66,6 @@
                 </sw-label>
             </template>
             {% endblock %}
-
             {% block ppobase_purchase_order_list_column_order_date %}
             <template #column-orderDate="{ item }">
                 {{ formatDate(item.orderDate) }}
@@ -82,7 +77,6 @@
                 {{ formatCurrency(item.total, item.currency) }}
             </template>
             {% endblock %}
-
             {% block ppobase_purchase_order_list_actions %}
             <template #actions="{ item }">
                 <sw-context-menu-item
@@ -93,7 +87,6 @@
             {% endblock %}
 
         </sw-entity-listing>
-
         {% block ppobase_purchase_order_list_empty_state %}
         <sw-empty-state
             v-if="!isLoading && (!purchaseOrders || purchaseOrders.length === 0)"
